@@ -1,0 +1,31 @@
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Data, logs, and generated output
+data/*
+!data/demo/
+data/demo/*
+!data/demo/.gitkeep
+logs/
+airflow/logs/
+models/
+checkpoints/
+*.parquet
+*.jsonl
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+flowchart TB
+  subgraph compose[Docker Compose network]
+    K[kafka:9092]
+    M[minio:9000 / 9001]
+    P[postgres:5432]
+    A[airflow:8080]
+    S[spark-runner profile processing]
+    D[dashboard profile dashboard]
+    K --- S
+    M --- S
+    P --- A
+    M --- D
+  end
+  KV[(kafka-data)] --- K
+  MV[(minio-data)] --- M
+  PV[(postgres-data)] --- P

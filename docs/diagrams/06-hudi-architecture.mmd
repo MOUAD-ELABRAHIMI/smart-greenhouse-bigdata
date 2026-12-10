@@ -1,0 +1,4 @@
+flowchart TB
+  E[events keyed by event_id] --> U[Hudi upsert] --> T[Partitioned Hudi table]
+  T --> C[Copy-on-Write read path]
+  T --> M[Merge-on-Read comparison exercise]

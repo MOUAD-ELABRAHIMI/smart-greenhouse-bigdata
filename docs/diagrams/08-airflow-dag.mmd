@@ -1,0 +1,3 @@
+flowchart LR
+  S[start] --> B[check Bronze] --> P[submit Spark processing] --> V[validate Gold] --> E[end]
+  P -. retry .-> P

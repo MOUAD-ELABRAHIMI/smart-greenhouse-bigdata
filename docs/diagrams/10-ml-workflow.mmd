@@ -1,0 +1,6 @@
+flowchart LR
+  H[Historical Silver data] --> F[Feature engineering]
+  F --> S[Train/test split]
+  S --> R[RandomForestRegressor]
+  R --> E[RMSE MAE R2]
+  R --> P[60-minute soil moisture prediction]

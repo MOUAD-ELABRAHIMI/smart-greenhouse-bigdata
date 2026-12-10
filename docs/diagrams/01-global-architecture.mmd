@@ -1,0 +1,8 @@
+flowchart LR
+  S[Python sensor simulators] --> K[Kafka sensor.measurements.v1]
+  K --> B[Bronze JSON in MinIO]
+  B --> P[Spark processing]
+  P --> Si[Silver Hudi]
+  Si --> G[Gold Hudi]
+  G --> A[Airflow schedules jobs]
+  G --> D[Streamlit dashboard]

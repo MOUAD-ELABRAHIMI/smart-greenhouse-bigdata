@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant Sim as Simulator
+  participant Kafka
+  participant Bronze
+  participant Spark
+  participant Hudi
+  participant UI as Dashboard
+  Sim->>Kafka: JSON measurement
+  Kafka->>Bronze: preserve raw event
+  Bronze->>Spark: read batch/stream
+  Spark->>Hudi: Silver validated data
+  Spark->>Hudi: Gold aggregates and alerts
+  UI->>Hudi: query Gold

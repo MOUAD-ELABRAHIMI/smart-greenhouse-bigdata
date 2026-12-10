@@ -1,0 +1,9 @@
+flowchart LR
+  I[Bronze input] --> V[Validate and cast]
+  V --> D[Deduplicate]
+  D --> SQL[Spark SQL aggregates]
+  D --> AN[Threshold anomaly detection]
+  D --> ML[MLlib RandomForest regression]
+  SQL --> G[Gold Hudi]
+  AN --> G
+  ML --> G

@@ -1,0 +1,6 @@
+flowchart LR
+  P1[Producer] --> T[Topic sensor.measurements.v1
+partition 0]
+  T --> C[Bronze consumer group]
+  T --> C2[Streaming analytics consumer]
+  K[Kafka KRaft broker/controller] --- T
