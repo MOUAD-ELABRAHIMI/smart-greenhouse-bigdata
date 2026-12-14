@@ -13,5 +13,5 @@ line-ending = "lf"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["ingestion/tests", "lakehouse/tests", "spark/tests", "dashboard/tests"]
+testpaths = ["tests"]
 norecursedirs = ["airflow/logs", "data", ".git", "__pycache__"]
