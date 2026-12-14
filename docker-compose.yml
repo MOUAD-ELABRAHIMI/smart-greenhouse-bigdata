@@ -76,7 +76,6 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
     command: >
       bash -c "airflow db migrate &&
       (airflow users create
@@ -98,7 +97,6 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
       - ./config:/opt/airflow/config:ro
     ports:
       - "8080:8080"
@@ -117,7 +115,6 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
       - ./config:/opt/airflow/config:ro
     command: scheduler
 
@@ -132,7 +129,6 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
       - ./config:/opt/airflow/config:ro
     command: dag-processor
 
