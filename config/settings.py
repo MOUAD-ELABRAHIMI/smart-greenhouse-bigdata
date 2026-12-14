@@ -12,8 +12,14 @@ from functools import lru_cache
 class Settings:
     """Immutable application settings resolved from environment variables."""
 
+    mqtt_broker_host: str
+    mqtt_broker_port: int
+    mqtt_topic_prefix: str
+    simulator_interval_seconds: float
     kafka_bootstrap_servers: str
     kafka_topic_sensor_measurements: str
+    kafka_topic_dlq: str
+    kafka_partitions: int
     kafka_bronze_group_id: str
     minio_endpoint: str
     minio_root_user: str
@@ -33,11 +39,17 @@ class Settings:
     def from_env(cls) -> Settings:
         """Build settings from environment variables with local defaults."""
         return cls(
+            mqtt_broker_host=os.getenv("MQTT_BROKER_HOST", "mosquitto"),
+            mqtt_broker_port=int(os.getenv("MQTT_BROKER_PORT", "1883")),
+            mqtt_topic_prefix=os.getenv("MQTT_TOPIC_PREFIX", "serres"),
+            simulator_interval_seconds=float(os.getenv("SIMULATOR_INTERVAL_SECONDS", "2.0")),
             kafka_bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092"),
             kafka_topic_sensor_measurements=os.getenv(
                 "KAFKA_TOPIC_SENSOR_MEASUREMENTS",
-                "sensor.measurements.v1",
+                "mesures_serre",
             ),
+            kafka_topic_dlq=os.getenv("KAFKA_TOPIC_DLQ", "mesures_serre_dlq"),
+            kafka_partitions=int(os.getenv("KAFKA_PARTITIONS", "3")),
             kafka_bronze_group_id=os.getenv("KAFKA_BRONZE_GROUP_ID", "smart-greenhouse-bronze-v1"),
             minio_endpoint=os.getenv("MINIO_ENDPOINT", "http://minio:9000"),
             minio_root_user=os.getenv("MINIO_ROOT_USER", "greenhouse"),
