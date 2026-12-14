@@ -72,6 +72,7 @@ services:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW_UID: ${AIRFLOW_UID:-50000}
+      PYTHONPATH: /opt/airflow
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
@@ -98,6 +99,7 @@ services:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins
+      - ./config:/opt/airflow/config:ro
     ports:
       - "8080:8080"
     command: api-server
@@ -116,6 +118,7 @@ services:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins
+      - ./config:/opt/airflow/config:ro
     command: scheduler
 
   airflow-dag-processor:
@@ -130,6 +133,7 @@ services:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins
+      - ./config:/opt/airflow/config:ro
     command: dag-processor
 
   pipeline-api:
@@ -148,6 +152,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
     volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
       - ./spark:/opt/smart-greenhouse/spark
       - ./lakehouse:/opt/smart-greenhouse/lakehouse
       - ./data:/opt/smart-greenhouse/data
@@ -174,6 +179,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
     volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
       - ./spark:/opt/smart-greenhouse/spark
       - ./lakehouse:/opt/smart-greenhouse/lakehouse
       - ./data:/opt/smart-greenhouse/data
@@ -193,6 +199,7 @@ services:
     ports:
       - "8501:8501"
     volumes:
+      - ./config:/app/config:ro
       - ./data:/data
 
 volumes:
