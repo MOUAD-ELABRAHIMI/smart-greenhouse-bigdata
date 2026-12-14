@@ -1,10 +1,53 @@
 """Create the MinIO bucket and marker prefixes used by the pipeline."""
-import os, boto3
+
+from __future__ import annotations
+
+import logging
+
+import boto3
 from botocore.client import Config
-s3=boto3.client("s3", endpoint_url=os.getenv("MINIO_ENDPOINT","http://localhost:9000"), aws_access_key_id=os.getenv("MINIO_ROOT_USER","greenhouse"), aws_secret_access_key=os.getenv("MINIO_ROOT_PASSWORD","greenhouse-secret-change-me"), config=Config(signature_version="s3v4"), region_name="us-east-1")
-bucket=os.getenv("MINIO_BUCKET","smart-greenhouse")
-try: s3.head_bucket(Bucket=bucket)
-except Exception: s3.create_bucket(Bucket=bucket)
-for prefix in ["bronze/sensor_measurements/", "silver/sensor_measurements/", "gold/greenhouse_hourly/", "gold/alerts/", "gold/soil_moisture_predictions/"]:
-    s3.put_object(Bucket=bucket, Key=prefix)
-print(f"Bucket ready: {bucket}")
+
+from config.settings import configure_logging, get_settings
+
+logger = logging.getLogger(__name__)
+
+MEDALLION_PREFIXES: tuple[str, ...] = (
+    "bronze/sensor_measurements/",
+    "silver/sensor_measurements/",
+    "gold/greenhouse_hourly/",
+    "gold/alerts/",
+    "gold/soil_moisture_predictions/",
+)
+
+
+def init_bucket() -> None:
+    """Ensure the target MinIO bucket and Medallion marker prefixes exist."""
+    settings = get_settings()
+    s3_client = boto3.client(
+        "s3",
+        endpoint_url=settings.minio_endpoint,
+        aws_access_key_id=settings.minio_root_user,
+        aws_secret_access_key=settings.minio_root_password,
+        config=Config(signature_version="s3v4"),
+        region_name="us-east-1",
+    )
+    bucket = settings.minio_bucket
+    try:
+        s3_client.head_bucket(Bucket=bucket)
+    except Exception:
+        s3_client.create_bucket(Bucket=bucket)
+
+    for prefix in MEDALLION_PREFIXES:
+        s3_client.put_object(Bucket=bucket, Key=prefix)
+
+    logger.info("Bucket ready: %s", bucket)
+
+
+def main() -> None:
+    """CLI entry point for initializing MinIO bucket prefixes."""
+    configure_logging()
+    init_bucket()
+
+
+if __name__ == "__main__":
+    main()
