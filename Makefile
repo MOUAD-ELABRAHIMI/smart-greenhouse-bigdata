@@ -28,7 +28,7 @@ format:
 	$(PYTHON) -m ruff format .
 
 demo:
-	$(PYTHON) ingestion/simulator/simulator.py --greenhouses 3 --events 12 --output data/demo/events.jsonl
+	$(PYTHON) -m ingestion.simulator.simulator --greenhouses 3 --events 12 --output data/demo/events.jsonl
 
 pipeline:
 	docker compose exec pipeline-api python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"
