@@ -1,10 +1,17 @@
 # Integration contract
 
-This file is the shared interface owned by all four students. A schema change requires a pull request that updates this file and the affected tests.
+This file defines the shared data contract across ingestion, storage, processing, and visualization.
+
+## MQTT
+
+- Broker: `mosquitto:1883`
+- Topic pattern: `serres/<greenhouse_id>/capteurs/<sensor_type>`
+- Payload: UTF-8 JSON matching the sensor event schema below.
 
 ## Kafka
 
-- Topic: `sensor.measurements.v1`
+- Topic: `mesures_serre` (3 partitions by default)
+- Dead-letter topic: `mesures_serre_dlq`
 - Key: `greenhouse_id`
 - Value: UTF-8 JSON
 - Consumer group for Bronze: `smart-greenhouse-bronze-v1`
@@ -13,7 +20,7 @@ This file is the shared interface owned by all four students. A schema change re
 Example:
 
 ```json
-{"event_id":"uuid","greenhouse_id":"serre_01","sensor_id":"sensor_soil_01","sensor_type":"soil_moisture","value":42.7,"unit":"percent","timestamp":"2026-12-09T10:30:00Z"}
+{"event_id":"uuid","greenhouse_id":"serre_01","sensor_id":"serre_01_soil_moisture","sensor_type":"soil_moisture","value":42.7,"unit":"percent","timestamp":"2026-12-14T10:30:00Z","simulation_scenario":"normal"}
 ```
 
 ## Storage
@@ -29,6 +36,6 @@ Example:
 
 Spark jobs accept input and output paths through environment variables. Airflow passes the same paths and the execution date. DAGs must fail loudly when an upstream contract is missing.
 
-## Dashboard
+## Visualization
 
-The dashboard reads Gold datasets only. It must show the data timestamp and the last successful DAG execution. If no Gold data exists, it displays an explicit unavailable state rather than hardcoded values.
+The visualization layer reads Gold/serving datasets only and must display an explicit unavailable state if no data exists rather than hardcoded values.
