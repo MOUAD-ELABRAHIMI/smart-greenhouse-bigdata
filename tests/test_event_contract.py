@@ -7,30 +7,53 @@ import pytest
 from ingestion.schemas.event import validate_event
 
 
-def test_valid_event_is_accepted() -> None:
-    """Ensure a conforming event passes validation unchanged."""
-    event = {
+def _sample_event(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
         "event_id": "1",
         "greenhouse_id": "serre_01",
-        "sensor_id": "s1",
+        "sensor_id": "serre_01_soil_moisture",
         "sensor_type": "soil_moisture",
         "value": 42.0,
         "unit": "percent",
-        "timestamp": "2026-12-09T10:30:00Z",
+        "timestamp": "2026-12-14T10:30:00Z",
     }
+    base.update(overrides)
+    return base
+
+
+def test_valid_event_is_accepted() -> None:
+    """Ensure a conforming event passes validation unchanged."""
+    event = _sample_event()
     assert validate_event(event)["event_id"] == "1"
 
 
 def test_invalid_unit_is_rejected() -> None:
     """Ensure mismatched sensor units raise a ValueError."""
-    event = {
-        "event_id": "1",
-        "greenhouse_id": "serre_01",
-        "sensor_id": "s1",
-        "sensor_type": "soil_moisture",
-        "value": 42.0,
-        "unit": "C",
-        "timestamp": "2026-12-09T10:30:00Z",
-    }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unit"):
+        validate_event(_sample_event(unit="C"))
+
+
+def test_missing_required_field_is_rejected() -> None:
+    """Ensure missing required fields raise a ValueError."""
+    event = _sample_event()
+    del event["timestamp"]
+    with pytest.raises(ValueError, match="missing fields"):
         validate_event(event)
+
+
+def test_unsupported_sensor_type_is_rejected() -> None:
+    """Ensure unknown sensor types are rejected."""
+    with pytest.raises(ValueError, match="unsupported sensor_type"):
+        validate_event(_sample_event(sensor_type="co2"))
+
+
+def test_boolean_value_is_rejected() -> None:
+    """Ensure boolean values are not accepted as numeric measurements."""
+    with pytest.raises(ValueError, match="numeric"):
+        validate_event(_sample_event(value=True))
+
+
+def test_invalid_timestamp_is_rejected() -> None:
+    """Ensure malformed timestamps raise a ValueError."""
+    with pytest.raises(ValueError):
+        validate_event(_sample_event(timestamp="not-a-timestamp"))
