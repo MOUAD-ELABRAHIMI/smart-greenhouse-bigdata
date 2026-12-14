@@ -109,7 +109,7 @@ services:
       airflow-init:
         condition: service_completed_successfully
       pipeline-api:
-        condition: service_started
+        condition: service_healthy
     environment:
       <<: *airflow-env
     volumes:
@@ -156,6 +156,12 @@ services:
       - ./infrastructure/spark:/opt/smart-greenhouse/infrastructure/spark
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     command: uvicorn api:app --app-dir /opt/smart-greenhouse/infrastructure/spark --host 0.0.0.0 --port 8000
 
   spark-runner:
