@@ -56,7 +56,7 @@ def main() -> None:
             s3_client.put_object(
                 Bucket=settings.minio_bucket,
                 Key=key,
-                Body=f"{json.dumps(event)}\n".encode("utf-8"),
+                Body=f"{json.dumps(event)}\n".encode(),
             )
             count += 1
             if count >= args.max_messages:
