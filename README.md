@@ -73,27 +73,27 @@ Additional editable Mermaid diagrams are maintained under [`docs/diagrams/`](doc
 
 ---
 
-## Four-Student Division of Responsibilities
+## Module Organization
 
-| Student | Branch | Owned Directories | Scope |
+| Module | Branch | Owned Directories | Scope |
 |---|---|---|---|
-| **Student 1** | `feature/student-1-ingestion` | `ingestion/` | Sensor simulator, event schema & contract validation, Kafka producer, Bronze consumer, ingestion unit tests |
-| **Student 2** | `feature/student-2-lakehouse` | `lakehouse/` | MinIO bucket initialization, Bronze layout, Hudi table options (`COW`), `mor_demo.py` (`MOR`), Hudi inspection script |
-| **Student 3** | `feature/student-3-spark-ml` | `spark/` | Spark configuration, batch ETL, Structured Streaming job, Spark SQL queries, anomaly alerts, MLlib Random Forest & metrics |
-| **Student 4** | `feature/student-4-airflow-dashboard` | `airflow/`, `dashboard/` | Hourly/daily Airflow DAGs, retries & health polling against `pipeline-api`, Streamlit Gold dashboard |
+| **Ingestion & Kafka** | `feat/ingestion` | `ingestion/` | Sensor simulator, event schema & contract validation, Kafka producer, Bronze consumer, ingestion unit tests |
+| **Lakehouse & Hudi** | `feat/lakehouse` | `lakehouse/` | MinIO bucket initialization, Bronze layout, Hudi table options, MOR demo, Hudi inspection script |
+| **Spark & MLlib** | `feat/spark-ml` | `spark/` | Spark configuration, batch ETL, Structured Streaming job, Spark SQL queries, anomaly alerts, MLlib Random Forest & metrics |
+| **Orchestration & Visualization** | `feat/airflow-dashboard` | `airflow/`, `dashboard/` | Hourly/daily Airflow DAGs, retries & health polling against `pipeline-api`, dashboard |
 
-Shared infrastructure (`docker-compose.yml`, `.env.example`, `.gitignore`, `Makefile`, `infrastructure/`, `scripts/`, `docs/`, `README.md`, `CONTRIBUTING.md`) is maintained on `develop` and `main`. See [`docs/student-responsibilities.md`](docs/student-responsibilities.md).
+Shared infrastructure (`docker-compose.yml`, `.env.example`, `.gitignore`, `Makefile`, `config/`, `infrastructure/`, `scripts/`, `docs/`, `README.md`, `CONTRIBUTING.md`) is maintained on `develop` and `main`.
 
 ---
 
 ## Branch Strategy
 
 - `main` – Stable, reviewed, integrated project ready for demonstration.
-- `develop` – Integration branch combining all four modules.
-- `feature/student-1-ingestion` – Student 1 module development.
-- `feature/student-2-lakehouse` – Student 2 module development.
-- `feature/student-3-spark-ml` – Student 3 module development.
-- `feature/student-4-airflow-dashboard` – Student 4 module development.
+- `develop` – Integration branch combining all modules.
+- `feat/ingestion` – Sensor simulation, schema validation, and Kafka/Bronze ingestion.
+- `feat/lakehouse` – MinIO object storage and Apache Hudi table configuration.
+- `feat/spark-ml` – Spark processing, anomaly detection, and MLlib forecasting.
+- `feat/airflow-dashboard` – Airflow DAG orchestration and visualization.
 
 See [`docs/branch-strategy.md`](docs/branch-strategy.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the Pull Request workflow and Conventional Commit conventions.
 
