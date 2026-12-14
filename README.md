@@ -103,6 +103,7 @@ See [`docs/branch-strategy.md`](docs/branch-strategy.md) and [`CONTRIBUTING.md`]
 
 ```text
 smart-greenhouse-bigdata/
+├── .agents/skills/              # Project workspace skills
 ├── .env.example                 # Environment template (copy to .env locally)
 ├── .gitignore                   # Excludes .env, generated data/, logs/, caches
 ├── .github/                     # Issue and Pull Request templates
@@ -111,15 +112,13 @@ smart-greenhouse-bigdata/
 ├── LICENSE
 ├── Makefile
 ├── README.md
+├── config/                      # Central runtime settings and logging
 ├── docker-compose.yml           # Kafka, MinIO, Postgres, Airflow, Spark API, Dashboard
 ├── airflow/
-│   ├── dags/                    # hourly_greenhouse_pipeline.py, daily_greenhouse_analytics.py
-│   └── plugins/
+│   └── dags/                    # hourly_greenhouse_pipeline.py, daily_greenhouse_analytics.py
 ├── dashboard/
 │   ├── Dockerfile
-│   ├── app/app.py               # Streamlit Gold-layer dashboard
-│   ├── assets/
-│   └── tests/
+│   └── app/app.py               # Streamlit Gold-layer dashboard
 ├── docs/
 │   ├── architecture.md
 │   ├── blueprint.md
@@ -130,28 +129,26 @@ smart-greenhouse-bigdata/
 │   ├── git-workflow.md
 │   ├── interfaces.md            # Shared Kafka/Hudi/Dashboard contract
 │   ├── setup-windows.md
-│   ├── student-guides/          # Oral defense guides (FR)
-│   ├── student-responsibilities.md
 │   └── test-report.md
 ├── infrastructure/
 │   └── spark/                   # Dockerfile & FastAPI trigger service (api.py)
 ├── ingestion/
 │   ├── producers/               # kafka_producer.py, bronze_consumer.py
 │   ├── schemas/                 # event.py contract validator
-│   ├── simulator/               # simulator.py
-│   └── tests/                   # test_event_contract.py, test_simulator.py
+│   └── simulator/               # simulator.py
 ├── lakehouse/
 │   ├── bronze/                  # init_bucket.py
 │   └── hudi/                    # table_config.py, mor_demo.py, inspect_tables.py
 ├── scripts/
 │   ├── demo.ps1                 # End-to-end Windows PowerShell demo script
 │   └── health_check.ps1         # Container and port check script
-└── spark/
-    ├── config/                  # spark-defaults.conf
-    ├── ml/                      # train_model.py
-    ├── sql/                     # greenhouse_queries.sql
-    ├── streaming/               # bronze_stream.py
-    └── transformations/         # process_batch.py
+├── spark/
+│   ├── config/                  # spark-defaults.conf
+│   ├── ml/                      # train_model.py
+│   ├── sql/                     # greenhouse_queries.sql
+│   ├── streaming/               # bronze_stream.py
+│   └── transformations/         # process_batch.py
+└── tests/                       # Unit and integration tests
 ```
 
 ---
@@ -222,11 +219,10 @@ See [`docs/setup-windows.md`](docs/setup-windows.md) for detailed manual steps, 
 
 ## Running Tests
 
-- **Run ingestion unit tests locally:**
+- **Run unit tests locally:**
   ```powershell
-  python -m pytest ingestion/tests -q
+  python -m pytest -q
   ```
-  *(Note: Pass `ingestion/tests` explicitly on Windows so `pytest` does not traverse the Linux symlink inside `airflow/logs/` created by Airflow in Docker.)*
 - **Run syntax compilation across all Python modules:**
   ```powershell
   python -m compileall -q ingestion lakehouse spark airflow dashboard infrastructure
