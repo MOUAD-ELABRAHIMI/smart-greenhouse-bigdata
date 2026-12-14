@@ -1,22 +1,71 @@
 """Bounded Kafka consumer that persists original events as Bronze JSONL objects."""
-import argparse, json, os, time
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import time
 from datetime import datetime, timezone
-from ingestion.schemas.event import validate_event
-from kafka import KafkaConsumer
+
 import boto3
 from botocore.client import Config
+from kafka import KafkaConsumer
 
-def main():
-    p=argparse.ArgumentParser(); p.add_argument("--max-messages", type=int, default=100); args=p.parse_args()
-    consumer=KafkaConsumer(os.getenv("KAFKA_TOPIC_SENSOR_MEASUREMENTS","sensor.measurements.v1"), bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS","kafka:9092"), group_id="smart-greenhouse-bronze-v1", auto_offset_reset="earliest", enable_auto_commit=True, value_deserializer=lambda v: json.loads(v.decode()))
-    s3=boto3.client("s3", endpoint_url=os.getenv("MINIO_ENDPOINT","http://minio:9000"), aws_access_key_id=os.getenv("MINIO_ROOT_USER","greenhouse"), aws_secret_access_key=os.getenv("MINIO_ROOT_PASSWORD","greenhouse-secret-change-me"), config=Config(signature_version="s3v4"), region_name="us-east-1")
-    bucket=os.getenv("MINIO_BUCKET","smart-greenhouse"); count=0
-    for message in consumer:
-        event=validate_event(message.value); day=event["timestamp"][:10]; key=f"bronze/sensor_measurements/event_date={day}/batch-{int(time.time())}-{message.offset}.jsonl"
-        event["ingested_at"]=datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
-        s3.put_object(Bucket=bucket, Key=key, Body=(json.dumps(event)+"\n").encode())
-        count += 1
-        if count >= args.max_messages: break
-    consumer.close(); print(f"Bronze persisted {count} events")
+from config.settings import configure_logging, get_settings
+from ingestion.schemas.event import validate_event
 
-if __name__ == "__main__": main()
+logger = logging.getLogger(__name__)
+
+
+def main() -> None:
+    """Consume validated Kafka messages and write raw JSONL objects to MinIO."""
+    configure_logging()
+    parser = argparse.ArgumentParser(description="Consume Kafka events into Bronze MinIO storage.")
+    parser.add_argument("--max-messages", type=int, default=100)
+    args = parser.parse_args()
+
+    settings = get_settings()
+    consumer = KafkaConsumer(
+        settings.kafka_topic_sensor_measurements,
+        bootstrap_servers=settings.kafka_bootstrap_servers,
+        group_id=settings.kafka_bronze_group_id,
+        auto_offset_reset="earliest",
+        enable_auto_commit=True,
+        value_deserializer=lambda raw: json.loads(raw.decode("utf-8")),
+    )
+    s3_client = boto3.client(
+        "s3",
+        endpoint_url=settings.minio_endpoint,
+        aws_access_key_id=settings.minio_root_user,
+        aws_secret_access_key=settings.minio_root_password,
+        config=Config(signature_version="s3v4"),
+        region_name="us-east-1",
+    )
+
+    count = 0
+    try:
+        for message in consumer:
+            event = validate_event(message.value)
+            day = event["timestamp"][:10]
+            key = (
+                f"bronze/sensor_measurements/event_date={day}/"
+                f"batch-{int(time.time())}-{message.offset}.jsonl"
+            )
+            event["ingested_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            s3_client.put_object(
+                Bucket=settings.minio_bucket,
+                Key=key,
+                Body=f"{json.dumps(event)}\n".encode(),
+            )
+            count += 1
+            if count >= args.max_messages:
+                break
+    finally:
+        consumer.close()
+
+    logger.info("Bronze persisted %d events", count)
+
+
+if __name__ == "__main__":
+    main()
