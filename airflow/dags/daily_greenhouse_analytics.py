@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from airflow import DAG
 from airflow.operators.python import PythonOperator
 from hourly_greenhouse_pipeline import trigger_pipeline, wait_for_pipeline
+
+from airflow import DAG
 
 with DAG(
     "daily_greenhouse_analytics",

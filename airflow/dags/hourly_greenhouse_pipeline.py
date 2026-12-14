@@ -8,9 +8,9 @@ import time
 from datetime import datetime
 from urllib.request import Request, urlopen
 
-from airflow import DAG
 from airflow.operators.python import PythonOperator
 
+from airflow import DAG
 from config.settings import get_settings
 
 logger = logging.getLogger(__name__)
