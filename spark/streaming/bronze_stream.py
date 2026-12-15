@@ -237,14 +237,23 @@ def main() -> None:
             "unit",
             "timestamp",
             "simulation_scenario",
+            "ingested_at",
             "event_ts",
             "event_date",
+            "hour",
             "precombine_ts",
             "measurement_key",
         ]
+        silver_df = (
+            deduped.withColumn(
+                "ingested_at",
+                F.date_format(F.current_timestamp(), "yyyy-MM-dd'T'HH:mm:ss'Z'"),
+            )
+            .withColumn("hour", F.date_trunc("hour", "event_ts"))
+            .select(*silver_cols)
+        )
         (
-            deduped.select(*silver_cols)
-            .write.format("hudi")
+            silver_df.write.format("hudi")
             .options(**silver_hudi_options(SILVER_TABLE))
             .mode("append")
             .save(f"{settings.hudi_base_path}/{SILVER_TABLE}")
