@@ -77,9 +77,9 @@ def evaluate_reading(
     for rule in rules:
         if rule.sensor_type != sensor_type:
             continue
-        if rule.operator == "lt" and value < rule.threshold:
-            triggered.append(rule)
-        elif rule.operator == "gt" and value > rule.threshold:
+        is_lt = rule.operator == "lt" and value < rule.threshold
+        is_gt = rule.operator == "gt" and value > rule.threshold
+        if is_lt or is_gt:
             triggered.append(rule)
     return triggered
 
