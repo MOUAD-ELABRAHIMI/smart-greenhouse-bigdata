@@ -12,10 +12,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-import boto3
-from botocore.client import Config
-from kafka import KafkaConsumer
-
 from config.settings import configure_logging, get_settings
 from ingestion.schemas.event import validate_event
 
@@ -113,6 +109,10 @@ def run_bronze_writer(
     max_batches: int = 0,
 ) -> int:
     """Continuously consume Kafka messages and flush micro-batches to MinIO."""
+    import boto3
+    from botocore.client import Config
+    from kafka import KafkaConsumer
+
     settings = get_settings()
     consumer = KafkaConsumer(
         settings.kafka_topic_sensor_measurements,
