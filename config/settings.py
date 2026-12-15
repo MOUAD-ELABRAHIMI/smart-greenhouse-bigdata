@@ -35,6 +35,10 @@ class Settings:
     dashboard_gold_dir: str
     bronze_stream_path: str
     bronze_stream_checkpoint: str
+    dlq_stream_path: str
+    dlq_stream_checkpoint: str
+    silver_alerts_checkpoint: str
+    alert_rules_path: str
     log_level: str
 
     @classmethod
@@ -75,6 +79,22 @@ class Settings:
             bronze_stream_checkpoint=os.getenv(
                 "BRONZE_STREAM_CHECKPOINT",
                 "/opt/smart-greenhouse/data/checkpoints/bronze_stream",
+            ),
+            dlq_stream_path=os.getenv(
+                "DLQ_STREAM_PATH",
+                "/opt/smart-greenhouse/data/dlq/streaming_malformed",
+            ),
+            dlq_stream_checkpoint=os.getenv(
+                "DLQ_STREAM_CHECKPOINT",
+                "/opt/smart-greenhouse/data/checkpoints/dlq",
+            ),
+            silver_alerts_checkpoint=os.getenv(
+                "SILVER_ALERTS_CHECKPOINT",
+                "/opt/smart-greenhouse/data/checkpoints/silver_alerts",
+            ),
+            alert_rules_path=os.getenv(
+                "ALERT_RULES_PATH",
+                "/opt/smart-greenhouse/config/alert_rules.yml",
             ),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
         )
