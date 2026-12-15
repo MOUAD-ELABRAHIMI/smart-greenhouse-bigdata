@@ -21,6 +21,8 @@ class Settings:
     kafka_topic_dlq: str
     kafka_partitions: int
     kafka_bronze_group_id: str
+    bronze_batch_size: int
+    bronze_flush_interval_seconds: float
     minio_endpoint: str
     minio_root_user: str
     minio_root_password: str
@@ -51,6 +53,8 @@ class Settings:
             kafka_topic_dlq=os.getenv("KAFKA_TOPIC_DLQ", "mesures_serre_dlq"),
             kafka_partitions=int(os.getenv("KAFKA_PARTITIONS", "3")),
             kafka_bronze_group_id=os.getenv("KAFKA_BRONZE_GROUP_ID", "smart-greenhouse-bronze-v1"),
+            bronze_batch_size=int(os.getenv("BRONZE_BATCH_SIZE", "100")),
+            bronze_flush_interval_seconds=float(os.getenv("BRONZE_FLUSH_INTERVAL_SECONDS", "10.0")),
             minio_endpoint=os.getenv("MINIO_ENDPOINT", "http://minio:9000"),
             minio_root_user=os.getenv("MINIO_ROOT_USER", "greenhouse"),
             minio_root_password=os.getenv("MINIO_ROOT_PASSWORD", "greenhouse-secret-change-me"),

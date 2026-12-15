@@ -13,6 +13,7 @@ from pyspark.ml.feature import VectorAssembler
 from pyspark.ml.regression import RandomForestRegressor
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
 from config.settings import configure_logging, get_settings
 from lakehouse.hudi.table_config import (
@@ -21,6 +22,7 @@ from lakehouse.hudi.table_config import (
     GOLD_PREDICTIONS_TABLE,
     SILVER_TABLE,
     hudi_options,
+    silver_hudi_options,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,20 @@ FEATURE_COLUMNS: list[str] = [
     "light_intensity",
     "hour_num",
 ]
+
+BRONZE_SCHEMA = T.StructType(
+    [
+        T.StructField("event_id", T.StringType(), False),
+        T.StructField("greenhouse_id", T.StringType(), False),
+        T.StructField("sensor_id", T.StringType(), False),
+        T.StructField("sensor_type", T.StringType(), False),
+        T.StructField("value", T.DoubleType(), False),
+        T.StructField("unit", T.StringType(), False),
+        T.StructField("timestamp", T.StringType(), False),
+        T.StructField("simulation_scenario", T.StringType(), True),
+        T.StructField("ingested_at", T.StringType(), True),
+    ]
+)
 
 
 def sync_bronze_from_minio(target_dir: str | None = None) -> None:
@@ -101,25 +117,31 @@ def silver_with_features(df: DataFrame) -> DataFrame:
 
 
 def process(spark: SparkSession, input_path: str, output_base: str, export_dir: str) -> None:
-    """Run Bronze -> Silver/Gold Hudi transformations, alerts, and MLlib training."""
-    raw = spark.read.json(input_path)
+    """Run Bronze -> Silver (Hudi MoR) / Gold Hudi transformations, alerts, and MLlib training."""
+    raw = spark.read.schema(BRONZE_SCHEMA).json(input_path)
     typed = (
         raw.withColumn("event_ts", F.to_timestamp("timestamp"))
         .withColumn("value", F.col("value").cast("double"))
         .withColumn("event_date", F.to_date("event_ts"))
         .withColumn("hour", F.date_trunc("hour", "event_ts"))
         .withColumn("precombine_ts", F.col("event_ts").cast("long"))
+        .withColumn(
+            "measurement_key",
+            F.concat_ws("|", F.col("greenhouse_id"), F.col("sensor_id"), F.col("timestamp")),
+        )
     )
     valid = typed.filter(
         F.col("event_id").isNotNull()
         & F.col("greenhouse_id").isNotNull()
+        & F.col("sensor_id").isNotNull()
         & F.col("value").isNotNull()
-    ).dropDuplicates(["event_id"])
+        & F.col("event_ts").isNotNull()
+    ).dropDuplicates(["measurement_key"])
 
     silver_path = f"{output_base}/{SILVER_TABLE}"
     (
         valid.write.format("hudi")
-        .options(**hudi_options(SILVER_TABLE, "event_id"))
+        .options(**silver_hudi_options(SILVER_TABLE))
         .mode("append")
         .save(silver_path)
     )

@@ -5,7 +5,12 @@ from __future__ import annotations
 import pytest
 
 from config.settings import Settings, get_settings
-from lakehouse.hudi.table_config import hudi_options
+from lakehouse.hudi.table_config import (
+    SILVER_RECORD_KEY,
+    SILVER_TABLE,
+    hudi_options,
+    silver_hudi_options,
+)
 
 
 def test_settings_from_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,3 +41,13 @@ def test_hudi_options_modes(table_type: str) -> None:
     assert opts["hoodie.datasource.write.recordkey.field"] == "event_id"
     assert opts["hoodie.datasource.write.precombine.field"] == "precombine_ts"
     assert opts["hoodie.datasource.write.table.type"] == table_type
+
+
+def test_silver_hudi_options_uses_mor_and_compaction() -> None:
+    """Verify Silver Hudi options use MERGE_ON_READ, composite key, and inline compaction."""
+    opts = silver_hudi_options()
+    assert opts["hoodie.table.name"] == SILVER_TABLE
+    assert opts["hoodie.datasource.write.table.type"] == "MERGE_ON_READ"
+    assert opts["hoodie.datasource.write.recordkey.field"] == SILVER_RECORD_KEY
+    assert opts["hoodie.compact.inline"] == "true"
+    assert opts["hoodie.compact.inline.max.delta.commits"] == "5"
