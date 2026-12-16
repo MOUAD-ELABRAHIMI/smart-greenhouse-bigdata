@@ -8,7 +8,6 @@ All notable changes to this project are documented in this file using Semantic V
 - Central runtime configuration and logging in `config/settings.py`.
 - Linting, formatting, pre-commit, EditorConfig, and pytest configuration (`pyproject.toml`, `.pre-commit-config.yaml`, `.editorconfig`).
 - Cross-platform `Makefile` targets (`config`, `up`, `down`, `logs`, `health`, `test`, `lint`, `format`, `demo`, `pipeline`, `reset`).
-- Workspace skills installed under `.agents/skills/`.
 
 ### Changed
 - Normalized repository line endings to LF via `.gitattributes`.
