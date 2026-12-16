@@ -57,3 +57,17 @@ def test_invalid_timestamp_is_rejected() -> None:
     """Ensure malformed timestamps raise a ValueError."""
     with pytest.raises(ValueError):
         validate_event(_sample_event(timestamp="not-a-timestamp"))
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_value_is_rejected(bad_value: float) -> None:
+    """Ensure NaN and Infinity values are rejected."""
+    with pytest.raises(ValueError, match="finite"):
+        validate_event(_sample_event(value=bad_value))
+
+
+@pytest.mark.parametrize("field", ["event_id", "greenhouse_id", "sensor_id"])
+def test_empty_identifier_is_rejected(field: str) -> None:
+    """Ensure empty string identifiers are rejected."""
+    with pytest.raises(ValueError, match="non-empty"):
+        validate_event(_sample_event(**{field: "   "}))
