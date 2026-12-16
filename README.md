@@ -1,243 +1,176 @@
-# Smart Greenhouse – Intelligent Agricultural Greenhouse Monitoring and Prediction using Big Data
+# Smart Greenhouse — Big Data Platform
 
-An end-to-end, containerized Big Data lakehouse platform for simulating multi-greenhouse IoT telemetry, ingesting events through Apache Kafka, persisting Bronze/Silver/Gold layers with MinIO and Apache Hudi, detecting environmental anomalies and forecasting soil moisture with Apache Spark MLlib, orchestrating workflows with Apache Airflow, and visualizing metrics in Streamlit.
-
----
-
-## Objectives
-
-1. Simulate realistic telemetry across multiple greenhouses (`serre_01`–`serre_03`) covering temperature, air humidity, soil moisture, and light intensity—including abnormal conditions.
-2. Enforce a shared event schema contract (`docs/interfaces.md`) across streaming ingestion, storage, processing, and visualization.
-3. Implement a Medallion Lakehouse architecture (Bronze JSONL in MinIO, Silver and Gold Apache Hudi tables).
-4. Detect threshold anomalies (e.g., low soil moisture `< 20%`, high temperature `> 35 °C`, high air humidity `> 90%`) and train an MLlib `RandomForestRegressor` for soil-moisture prediction evaluated with RMSE, MAE, and R².
-5. Schedule automated hourly and daily pipelines in Apache Airflow and surface Gold-layer analytics in a Streamlit dashboard.
-6. Organize collaborative development cleanly across four student feature branches integrated through `develop` into `main`.
+Containerized Big Data & Lakehouse platform for real-time greenhouse telemetry, anomaly alerting, and soil-moisture forecasting.
 
 ---
 
-## Main Features
-
-- **IoT Sensor Simulator & Schema Validation:** Deterministic-friendly generator (`ingestion/simulator/simulator.py`) and strict event validator (`ingestion/schemas/event.py`).
-- **Reliable Kafka Ingestion:** Producer with validation and exponential-backoff retries (`ingestion/producers/kafka_producer.py`) publishing to `sensor.measurements.v1` partitioned by `greenhouse_id`.
-- **Medallion Lakehouse (MinIO + Apache Hudi):**
-  - **Bronze:** Raw JSONL events archived in MinIO (`bronze/sensor_measurements/...`) via `ingestion/producers/bronze_consumer.py` and bucket bootstrap (`lakehouse/bronze/init_bucket.py`).
-  - **Silver & Gold:** Apache Hudi 1.2.1 Copy-on-Write tables (`silver_sensor_measurements`, `gold_greenhouse_hourly`, `gold_alerts`, `gold_soil_moisture_predictions`) plus a separate Merge-on-Read comparison demo (`lakehouse/hudi/mor_demo.py`).
-- **Spark Processing & MLlib:** Batch ETL (`spark/transformations/process_batch.py`), Structured Streaming job (`spark/streaming/bronze_stream.py`), Spark SQL queries (`spark/sql/greenhouse_queries.sql`), and Random Forest regression (`spark/ml/train_model.py`).
-- **Airflow Orchestration & Pipeline API:** Hourly (`hourly_greenhouse_pipeline`) and daily (`daily_greenhouse_analytics`) DAGs calling the FastAPI trigger service (`infrastructure/spark/api.py`).
-- **Streamlit Dashboard:** Live Gold-layer KPIs, per-greenhouse historical charts, threshold alerts, and soil-moisture predictions with irrigation guidance (`dashboard/app/app.py`).
-
----
-
-## Architecture Diagram
+## Full Application Architecture
 
 ```mermaid
 flowchart LR
-  S["Python Sensor Simulator<br/>(ingestion/simulator)"] --> K["Apache Kafka 4.1.2<br/>topic: sensor.measurements.v1"]
-  K --> BC["Bronze Consumer<br/>(bronze_consumer.py)"]
-  BC --> M["MinIO / S3 Storage<br/>Bronze JSONL"]
-  M --> SP["Apache Spark 3.5.7<br/>(process_batch.py)"]
-  K -. "Structured Streaming<br/>(bronze_stream.py)" .-> SP
-  SP --> SI["Silver Hudi Table<br/>silver_sensor_measurements"]
-  SI --> G["Gold Hudi Tables & JSON Exports<br/>hourly, alerts, predictions, metrics"]
-  AF["Apache Airflow 3.4.0<br/>Hourly & Daily DAGs"] --> API["FastAPI Pipeline API<br/>(:8000 /run, /health)"]
-  API --> SP
-  G --> D["Streamlit Dashboard<br/>(:8501)"]
-```
+  subgraph INGEST["1. Ingestion (feat/ingestion)"]
+    SIM["Physics Simulator / ESP32"] -->|MQTT QoS 1| MQTT["Mosquitto (:1883)"]
+    MQTT --> GW["MQTT-Kafka Gateway"]
+    GW -->|Valid| K1["Kafka: mesures_serre"]
+    GW -->|Invalid| DLQ["Kafka: mesures_serre_dlq"]
+  end
 
-Additional editable Mermaid diagrams are maintained under [`docs/diagrams/`](docs/diagrams/).
+  subgraph LAKE["2. Lakehouse (feat/lakehouse)"]
+    K1 --> BW["Bronze Micro-Batch Writer"]
+    BW --> MINIO["MinIO S3 (:9001)"]
+    MINIO --> SILVER["Silver: Hudi MoR"]
+  end
 
----
+  subgraph PROC["3. Spark & ML (feat/spark-ml)"]
+    K1 --> SS["Spark Structured Streaming"]
+    SS -->|YAML Rules| ALERTS["Gold: gold_alerts"]
+    SILVER --> BATCH["Spark Batch + RandomForest"]
+    BATCH --> GOLD["Gold: Hourly, Predictions, Metrics"]
+  end
 
-## Technologies Used
-
-| Layer | Technology | Version / Image |
-|---|---|---|
-| Message Broker | Apache Kafka (KRaft) | `apache/kafka:4.1.2` |
-| Object Storage | S3-compatible MinIO / Silo | `docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z` |
-| Lakehouse Format | Apache Hudi (COW & MOR) | `org.apache.hudi:hudi-spark3.5-bundle_2.12:1.2.1` |
-| Processing & ML | Apache Spark / PySpark / MLlib | `pyspark==3.5.7` (Python 3.11, Java 17) |
-| Orchestration | Apache Airflow + PostgreSQL | `apache/airflow:3.4.0`, `postgres:16.4` |
-| Pipeline Trigger API | FastAPI + Uvicorn | `fastapi==0.115.6`, `uvicorn==0.34.0` |
-| Visualization | Streamlit + Pandas | `streamlit==1.41.1`, `pandas==2.2.3` |
-| Container Runtime | Docker Desktop / Compose | Docker Compose v2.14+ |
-
----
-
-## Data Pipeline Flow
-
-1. **Simulate & Validate:** `simulator.py` generates readings for 3 greenhouses (`serre_01`–`serre_03`) across 4 sensor types (`temperature`, `air_humidity`, `soil_moisture`, `light_intensity`), including a `low_soil_moisture` (`8.0%`) anomaly. `validate_event()` verifies required fields, units, numeric values, and ISO-8601 UTC timestamps.
-2. **Publish to Kafka:** `kafka_producer.py` sends validated JSON payloads to topic `sensor.measurements.v1` using `greenhouse_id` as the partition key.
-3. **Bronze Persistence:** `bronze_consumer.py` consumes from Kafka (`smart-greenhouse-bronze-v1`), appends `ingested_at`, and stores raw JSONL objects in MinIO under `bronze/sensor_measurements/event_date=YYYY-MM-DD/`.
-4. **Spark & Hudi Processing:** Triggered via `POST http://localhost:8000/run` (manually or via Airflow), `process_batch.py` syncs Bronze JSONL files from MinIO, deduplicates by `event_id`, writes `silver_sensor_measurements` (Hudi COW), aggregates hourly metrics (`gold_greenhouse_hourly`), flags threshold anomalies (`gold_alerts`), trains a 30-tree `RandomForestRegressor` to predict next soil-moisture readings (`gold_soil_moisture_predictions`), and exports JSON views (`rmse`, `mae`, `r2`, alerts, hourly metrics, predictions) to `data/gold/`.
-5. **Visualization:** Streamlit reads `data/gold/` exports and displays current KPIs, per-greenhouse trends, alerts, and irrigation recommendations (without hardcoded values).
-
----
-
-## Module Organization
-
-| Module | Branch | Owned Directories | Scope |
-|---|---|---|---|
-| **Ingestion & Kafka** | `feat/ingestion` | `ingestion/` | Sensor simulator, event schema & contract validation, Kafka producer, Bronze consumer, ingestion unit tests |
-| **Lakehouse & Hudi** | `feat/lakehouse` | `lakehouse/` | MinIO bucket initialization, Bronze layout, Hudi table options, MOR demo, Hudi inspection script |
-| **Spark & MLlib** | `feat/spark-ml` | `spark/` | Spark configuration, batch ETL, Structured Streaming job, Spark SQL queries, anomaly alerts, MLlib Random Forest & metrics |
-| **Orchestration & Visualization** | `feat/airflow-dashboard` | `airflow/`, `dashboard/` | Hourly/daily Airflow DAGs, retries & health polling against `pipeline-api`, dashboard |
-
-Shared infrastructure (`docker-compose.yml`, `.env.example`, `.gitignore`, `Makefile`, `config/`, `infrastructure/`, `scripts/`, `docs/`, `README.md`, `CONTRIBUTING.md`) is maintained on `develop` and `main`.
-
----
-
-## Branch Strategy
-
-- `main` – Stable, reviewed, integrated project ready for demonstration.
-- `develop` – Integration branch combining all modules.
-- `feat/ingestion` – Sensor simulation, schema validation, and Kafka/Bronze ingestion.
-- `feat/lakehouse` – MinIO object storage and Apache Hudi table configuration.
-- `feat/spark-ml` – Spark processing, anomaly detection, and MLlib forecasting.
-- `feat/airflow-dashboard` – Airflow DAG orchestration and visualization.
-
-See [`docs/branch-strategy.md`](docs/branch-strategy.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the Pull Request workflow and Conventional Commit conventions.
-
----
-
-## Project Directory Structure
-
-```text
-smart-greenhouse-bigdata/
-├── .agents/skills/              # Project workspace skills
-├── .env.example                 # Environment template (copy to .env locally)
-├── .gitignore                   # Excludes .env, generated data/, logs/, caches
-├── .github/                     # Issue and Pull Request templates
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── LICENSE
-├── Makefile
-├── README.md
-├── config/                      # Central runtime settings and logging
-├── docker-compose.yml           # Kafka, MinIO, Postgres, Airflow, Spark API, Dashboard
-├── airflow/
-│   └── dags/                    # hourly_greenhouse_pipeline.py, daily_greenhouse_analytics.py
-├── dashboard/
-│   ├── Dockerfile
-│   └── app/app.py               # Streamlit Gold-layer dashboard
-├── docs/
-│   ├── architecture.md
-│   ├── blueprint.md
-│   ├── branch-strategy.md
-│   ├── data-dictionary.md
-│   ├── diagrams/                # 10 Mermaid architecture & workflow diagrams
-│   ├── final-delivery-status.md
-│   ├── git-workflow.md
-│   ├── interfaces.md            # Shared Kafka/Hudi/Dashboard contract
-│   ├── setup-windows.md
-│   └── test-report.md
-├── infrastructure/
-│   └── spark/                   # Dockerfile & FastAPI trigger service (api.py)
-├── ingestion/
-│   ├── producers/               # kafka_producer.py, bronze_consumer.py
-│   ├── schemas/                 # event.py contract validator
-│   └── simulator/               # simulator.py
-├── lakehouse/
-│   ├── bronze/                  # init_bucket.py
-│   └── hudi/                    # table_config.py, mor_demo.py, inspect_tables.py
-├── scripts/
-│   ├── demo.ps1                 # End-to-end Windows PowerShell demo script
-│   └── health_check.ps1         # Container and port check script
-├── spark/
-│   ├── config/                  # spark-defaults.conf
-│   ├── ml/                      # train_model.py
-│   ├── sql/                     # greenhouse_queries.sql
-│   ├── streaming/               # bronze_stream.py
-│   └── transformations/         # process_batch.py
-└── tests/                       # Unit and integration tests
+  subgraph ORCH["4. Orchestration & UI (feat/airflow-dashboard)"]
+    AF["Airflow DAGs (:8080)"] -->|POST /run| API["FastAPI Pipeline API (:8000)"]
+    API --> BATCH
+    GOLD --> UI["Streamlit Dashboard (:8501)"]
+    ALERTS --> UI
+  end
 ```
 
 ---
 
-## Installation Prerequisites
+## Tech Stack
 
-- **OS:** Windows 10 or Windows 11 (WSL 2 backend enabled)
-- **Docker Desktop:** Docker Engine + Docker Compose v2.14+ with at least **8 GB RAM** and **15 GB free disk space**
-- **Git for Windows**
-- **Python 3.9+** (optional for running host-side unit tests; container workloads run in Python 3.11)
-
----
-
-## Windows PowerShell Setup & Docker Compose Launch
-
-1. **Create `.env` from the template:**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   Review `.env` and customize credentials if needed (do not commit `.env`).
-
-2. **Validate the Compose file:**
-   ```powershell
-   docker compose config
-   ```
-
-3. **Run the automated end-to-end demo (recommended):**
-   ```powershell
-   .\scripts\demo.ps1
-   ```
-   This starts all services (`--profile dashboard`), initializes the MinIO bucket, produces 60 sensor cycles (240 messages) to Kafka, persists them into Bronze, triggers Spark/Hudi batch processing, and exports Gold views.
-
-4. **Or start services manually:**
-   ```powershell
-   docker compose up -d --build
-   .\scripts\health_check.ps1
-   ```
-
-See [`docs/setup-windows.md`](docs/setup-windows.md) for detailed manual steps, troubleshooting, and volume reset commands.
-
----
-
-## Running the Simulator
-
-- **Generate a local JSONL sample (host or container):**
-  ```powershell
-  python ingestion/simulator/simulator.py --greenhouses 3 --events 12 --output data/demo/events.jsonl
-  ```
-- **Publish 60 cycles (240 events) directly to Kafka inside Docker:**
-  ```powershell
-  docker compose run --rm --no-deps pipeline-api python /opt/smart-greenhouse/ingestion/producers/kafka_producer.py --events 60 --greenhouses 3 --bootstrap-servers kafka:9092
-  ```
-
----
-
-## Accessing Services (Verified Ports)
-
-| Service | URL / Address | Default Credentials (`.env.example`) |
+| Layer | Technology | Port / Interface |
 |---|---|---|
-| **Streamlit Dashboard** | http://localhost:8501 | None |
-| **Apache Airflow UI** | http://localhost:8080 | `airflow` / `airflow` |
-| **Pipeline API** | http://localhost:8000 (`/health`, `POST /run`) | None |
+| **MQTT Broker** | Eclipse Mosquitto `2.0.20` | `localhost:1883` |
+| **Streaming** | Apache Kafka `4.1.2` (KRaft) | `localhost:9092` |
+| **Object Storage** | MinIO / Silo S3 | API `:9000` · Console `:9001` |
+| **Lakehouse** | Apache Hudi `1.2.1` (MoR & CoW) | `data/hudi/` |
+| **Processing & ML** | Apache Spark `3.5.7` (PySpark + MLlib) | `spark-streaming` · `pipeline-api` |
+| **Orchestration** | Apache Airflow `3.4.0` + PostgreSQL `16.4` | `http://localhost:8080` |
+| **Pipeline API** | FastAPI + Uvicorn | `http://localhost:8000/docs` |
+| **Dashboard** | Streamlit `1.41.1` + Pandas | `http://localhost:8501` |
+
+---
+
+## Git Branch Strategy
+
+```mermaid
+gitGraph
+  commit id: "v0.1.0 foundation"
+  branch develop
+  checkout develop
+  branch feat/ingestion
+  commit id: "MQTT + Kafka gateway"
+  checkout develop
+  merge feat/ingestion
+  branch feat/lakehouse
+  commit id: "Bronze + Hudi MoR"
+  checkout develop
+  merge feat/lakehouse
+  branch feat/spark-ml
+  commit id: "Streaming alerts + ML"
+  checkout develop
+  merge feat/spark-ml
+  branch feat/airflow-dashboard
+  commit id: "Airflow + Dashboard"
+  checkout develop
+  merge feat/airflow-dashboard
+  checkout main
+  merge develop tag: "v1.0.0"
+```
+
+---
+
+## Module Breakdown (Per Branch)
+
+### 1. `feat/ingestion` — Sensor Simulation, MQTT & Kafka
+**Owns:** `ingestion/` · `infrastructure/mosquitto/` · `docs/wokwi-esp32.md`
+
+```mermaid
+flowchart LR
+  S["GreenhouseSimulator<br/>3 crops · diurnal cycles · anomalies"] -->|serres/id/capteurs/type| M["Mosquitto :1883"]
+  M --> G["MqttKafkaGateway<br/>validate_event()"]
+  G -->|acks=all · key=greenhouse_id| K["mesures_serre (3 partitions)"]
+  G -->|bad JSON / unit / topic| D["mesures_serre_dlq"]
+```
+
+- **Physics simulator:** Day/night temperature & light, inverse humidity, soil evaporation + irrigation recovery, seeded noise, and 4 injectable anomalies (`heat_spike`, `rapid_drying`, `humidity_saturation`, `sensor_dropout`).
+- **Contract & DLQ:** Strict schema validation (`ingestion/schemas/event.py`) isolates invalid messages without crashing downstream consumers.
+
+---
+
+### 2. `feat/lakehouse` — Bronze Micro-Batching & Hudi MoR
+**Owns:** `lakehouse/` · `docs/adr/0002-hudi-mor-vs-cow-and-compaction.md`
+
+```mermaid
+flowchart LR
+  K["Kafka: mesures_serre"] --> BW["bronze_writer.py<br/>100-msg / 10s micro-batches"]
+  BW -->|event_date=YYYY-MM-DD| B["MinIO Bronze JSONL<br/>+ Kafka metadata"]
+  B --> S["Silver: Hudi MERGE_ON_READ<br/>key=measurement_key · inline compaction (5)"]
+  S --> G["Gold: Hudi COPY_ON_WRITE"]
+```
+
+- **No small files:** Buffers messages before flushing to MinIO, committing Kafka offsets only after S3 write succeeds.
+- **Hudi MoR Silver:** Fast delta-log upserts deduplicated by `greenhouse_id|sensor_id|timestamp` with inline compaction every 5 commits.
+
+---
+
+### 3. `feat/spark-ml` — Structured Streaming Alerts & MLlib
+**Owns:** `spark/` · `config/alert_rules.yml`
+
+```mermaid
+flowchart LR
+  K["Kafka: mesures_serre"] --> SS["bronze_stream.py<br/>2m watermark · 3 checkpoints"]
+  SS -->|Malformed| DLQ["data/dlq/streaming_malformed"]
+  SS -->|YAML Rules| AL["gold_alerts (CRITICAL / WARNING)"]
+  SS --> SI["Silver Hudi MoR"]
+  SI --> BT["process_batch.py<br/>Hourly Agg + RandomForestRegressor"]
+  BT --> MET["Predictions + RMSE / MAE / R2"]
+```
+
+- **Real-time alerts:** Evaluates `SOIL_MOISTURE_LOW`, `TEMP_HIGH`, `TEMP_LOW`, `HUMIDITY_HIGH`, and `SENSOR_SILENCE` on raw readings within seconds.
+- **MLlib forecasting:** Trains a `RandomForestRegressor` on sensor features and exports predictions and metrics to `data/gold/`.
+
+---
+
+### 4. `feat/airflow-dashboard` — Orchestration & Visualization
+**Owns:** `airflow/` · `dashboard/`
+
+```mermaid
+flowchart LR
+  H["hourly_greenhouse_pipeline (@hourly)"] --> API["pipeline-api (:8000)"]
+  D["daily_greenhouse_analytics (@daily)"] --> API
+  API --> SP["Spark Batch Job"]
+  SP --> G["data/gold/*.json"]
+  G --> ST["Streamlit Dashboard (:8501)<br/>KPIs · Charts · Alerts · Irrigation"]
+```
+
+- **Airflow DAGs:** Trigger `POST /run` and poll `/health` with retries.
+- **Streamlit UI:** Displays live greenhouse KPIs, historical charts, active alerts, and soil-moisture predictions.
+
+---
+
+## Quick Start (Windows PowerShell)
+
+```powershell
+Copy-Item .env.example .env -Force
+docker compose --profile ingestion --profile streaming up -d --build
+docker compose ps
+```
+
+### Run Tests & Linter
+
+```powershell
+python -m ruff check .
+python -m pytest -q
+```
+
+### Service Access
+
+| Service | URL | Credentials |
+|---|---|---|
+| **Streamlit Dashboard** | http://localhost:8501 | — |
 | **MinIO Console** | http://localhost:9001 | `greenhouse` / `greenhouse-secret-change-me` |
-| **MinIO S3 API** | http://localhost:9000 | `greenhouse` / `greenhouse-secret-change-me` |
-| **Kafka Broker** | `localhost:9092` (host) / `kafka:9092` (Docker) | None |
-
----
-
-## Running Tests
-
-- **Run unit tests locally:**
-  ```powershell
-  python -m pytest -q
-  ```
-- **Run syntax compilation across all Python modules:**
-  ```powershell
-  python -m compileall -q ingestion lakehouse spark airflow dashboard infrastructure
-  ```
-- **Check platform health:**
-  ```powershell
-  .\scripts\health_check.ps1
-  ```
-
----
-
-## Known Limitations & Unverified Components
-
-- **Single-node local setup:** Kafka KRaft, Spark local mode, Airflow `LocalExecutor`, and MinIO run as single-node containers for academic demonstration, not high-availability production clusters.
-- **Simulated data:** Sensor readings are generated synthetically (`simulator.py`), not streamed from physical ESP32 hardware.
-- **Verification status (see [`docs/test-report.md`](docs/test-report.md)):**
-  - Verified: `docker compose config`, `ingestion/tests` (`4 passed`), `pipeline-api` Spark/Hudi batch execution (`status=success` generating `data/bronze`, `data/hudi`, and `data/gold` JSON exports).
-  - Not separately executed/verified here: live Streamlit UI browser inspection, manual Airflow UI DAG run inspection, `lakehouse/hudi/mor_demo.py`, `lakehouse/hudi/inspect_tables.py`, and `spark/streaming/bronze_stream.py`.
+| **Pipeline API (Swagger)** | http://localhost:8000/docs | — |
+| **Airflow UI** | http://localhost:8080 | `airflow` / `airflow` |
