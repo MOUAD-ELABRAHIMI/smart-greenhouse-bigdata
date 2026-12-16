@@ -180,8 +180,19 @@ def run_gateway() -> None:
     def on_message(_mqtt_client: mqtt.Client, _userdata: Any, msg: mqtt.MQTTMessage) -> None:
         gateway.process_message(msg.topic, msg.payload)
 
+    def on_disconnect(
+        _mqtt_client: mqtt.Client,
+        _userdata: Any,
+        _disconnect_flags: Any,
+        reason_code: Any,
+        _properties: Any,
+    ) -> None:
+        if reason_code != 0:
+            logger.warning("Unexpected MQTT disconnect (reason_code=%s)", reason_code)
+
     client.on_connect = on_connect
     client.on_message = on_message
+    client.on_disconnect = on_disconnect
     client.connect(settings.mqtt_broker_host, settings.mqtt_broker_port, keepalive=60)
 
     def _stop(_signum: int, _frame: Any) -> None:
