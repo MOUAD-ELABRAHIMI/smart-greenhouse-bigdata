@@ -73,27 +73,27 @@ Additional editable Mermaid diagrams are maintained under [`docs/diagrams/`](doc
 
 ---
 
-## Four-Student Division of Responsibilities
+## Module Organization
 
-| Student | Branch | Owned Directories | Scope |
+| Module | Branch | Owned Directories | Scope |
 |---|---|---|---|
-| **Student 1** | `feature/student-1-ingestion` | `ingestion/` | Sensor simulator, event schema & contract validation, Kafka producer, Bronze consumer, ingestion unit tests |
-| **Student 2** | `feature/student-2-lakehouse` | `lakehouse/` | MinIO bucket initialization, Bronze layout, Hudi table options (`COW`), `mor_demo.py` (`MOR`), Hudi inspection script |
-| **Student 3** | `feature/student-3-spark-ml` | `spark/` | Spark configuration, batch ETL, Structured Streaming job, Spark SQL queries, anomaly alerts, MLlib Random Forest & metrics |
-| **Student 4** | `feature/student-4-airflow-dashboard` | `airflow/`, `dashboard/` | Hourly/daily Airflow DAGs, retries & health polling against `pipeline-api`, Streamlit Gold dashboard |
+| **Ingestion & Kafka** | `feat/ingestion` | `ingestion/` | Sensor simulator, event schema & contract validation, Kafka producer, Bronze consumer, ingestion unit tests |
+| **Lakehouse & Hudi** | `feat/lakehouse` | `lakehouse/` | MinIO bucket initialization, Bronze layout, Hudi table options, MOR demo, Hudi inspection script |
+| **Spark & MLlib** | `feat/spark-ml` | `spark/` | Spark configuration, batch ETL, Structured Streaming job, Spark SQL queries, anomaly alerts, MLlib Random Forest & metrics |
+| **Orchestration & Visualization** | `feat/airflow-dashboard` | `airflow/`, `dashboard/` | Hourly/daily Airflow DAGs, retries & health polling against `pipeline-api`, dashboard |
 
-Shared infrastructure (`docker-compose.yml`, `.env.example`, `.gitignore`, `Makefile`, `infrastructure/`, `scripts/`, `docs/`, `README.md`, `CONTRIBUTING.md`) is maintained on `develop` and `main`. See [`docs/student-responsibilities.md`](docs/student-responsibilities.md).
+Shared infrastructure (`docker-compose.yml`, `.env.example`, `.gitignore`, `Makefile`, `config/`, `infrastructure/`, `scripts/`, `docs/`, `README.md`, `CONTRIBUTING.md`) is maintained on `develop` and `main`.
 
 ---
 
 ## Branch Strategy
 
 - `main` – Stable, reviewed, integrated project ready for demonstration.
-- `develop` – Integration branch combining all four modules.
-- `feature/student-1-ingestion` – Student 1 module development.
-- `feature/student-2-lakehouse` – Student 2 module development.
-- `feature/student-3-spark-ml` – Student 3 module development.
-- `feature/student-4-airflow-dashboard` – Student 4 module development.
+- `develop` – Integration branch combining all modules.
+- `feat/ingestion` – Sensor simulation, schema validation, and Kafka/Bronze ingestion.
+- `feat/lakehouse` – MinIO object storage and Apache Hudi table configuration.
+- `feat/spark-ml` – Spark processing, anomaly detection, and MLlib forecasting.
+- `feat/airflow-dashboard` – Airflow DAG orchestration and visualization.
 
 See [`docs/branch-strategy.md`](docs/branch-strategy.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the Pull Request workflow and Conventional Commit conventions.
 
@@ -103,6 +103,7 @@ See [`docs/branch-strategy.md`](docs/branch-strategy.md) and [`CONTRIBUTING.md`]
 
 ```text
 smart-greenhouse-bigdata/
+├── .agents/skills/              # Project workspace skills
 ├── .env.example                 # Environment template (copy to .env locally)
 ├── .gitignore                   # Excludes .env, generated data/, logs/, caches
 ├── .github/                     # Issue and Pull Request templates
@@ -111,15 +112,13 @@ smart-greenhouse-bigdata/
 ├── LICENSE
 ├── Makefile
 ├── README.md
+├── config/                      # Central runtime settings and logging
 ├── docker-compose.yml           # Kafka, MinIO, Postgres, Airflow, Spark API, Dashboard
 ├── airflow/
-│   ├── dags/                    # hourly_greenhouse_pipeline.py, daily_greenhouse_analytics.py
-│   └── plugins/
+│   └── dags/                    # hourly_greenhouse_pipeline.py, daily_greenhouse_analytics.py
 ├── dashboard/
 │   ├── Dockerfile
-│   ├── app/app.py               # Streamlit Gold-layer dashboard
-│   ├── assets/
-│   └── tests/
+│   └── app/app.py               # Streamlit Gold-layer dashboard
 ├── docs/
 │   ├── architecture.md
 │   ├── blueprint.md
@@ -130,28 +129,26 @@ smart-greenhouse-bigdata/
 │   ├── git-workflow.md
 │   ├── interfaces.md            # Shared Kafka/Hudi/Dashboard contract
 │   ├── setup-windows.md
-│   ├── student-guides/          # Oral defense guides (FR)
-│   ├── student-responsibilities.md
 │   └── test-report.md
 ├── infrastructure/
 │   └── spark/                   # Dockerfile & FastAPI trigger service (api.py)
 ├── ingestion/
 │   ├── producers/               # kafka_producer.py, bronze_consumer.py
 │   ├── schemas/                 # event.py contract validator
-│   ├── simulator/               # simulator.py
-│   └── tests/                   # test_event_contract.py, test_simulator.py
+│   └── simulator/               # simulator.py
 ├── lakehouse/
 │   ├── bronze/                  # init_bucket.py
 │   └── hudi/                    # table_config.py, mor_demo.py, inspect_tables.py
 ├── scripts/
 │   ├── demo.ps1                 # End-to-end Windows PowerShell demo script
 │   └── health_check.ps1         # Container and port check script
-└── spark/
-    ├── config/                  # spark-defaults.conf
-    ├── ml/                      # train_model.py
-    ├── sql/                     # greenhouse_queries.sql
-    ├── streaming/               # bronze_stream.py
-    └── transformations/         # process_batch.py
+├── spark/
+│   ├── config/                  # spark-defaults.conf
+│   ├── ml/                      # train_model.py
+│   ├── sql/                     # greenhouse_queries.sql
+│   ├── streaming/               # bronze_stream.py
+│   └── transformations/         # process_batch.py
+└── tests/                       # Unit and integration tests
 ```
 
 ---
@@ -222,11 +219,10 @@ See [`docs/setup-windows.md`](docs/setup-windows.md) for detailed manual steps, 
 
 ## Running Tests
 
-- **Run ingestion unit tests locally:**
+- **Run unit tests locally:**
   ```powershell
-  python -m pytest ingestion/tests -q
+  python -m pytest -q
   ```
-  *(Note: Pass `ingestion/tests` explicitly on Windows so `pytest` does not traverse the Linux symlink inside `airflow/logs/` created by Airflow in Docker.)*
 - **Run syntax compilation across all Python modules:**
   ```powershell
   python -m compileall -q ingestion lakehouse spark airflow dashboard infrastructure

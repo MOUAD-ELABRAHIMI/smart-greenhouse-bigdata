@@ -1,0 +1,35 @@
+# Threshold and silence alert rules evaluated on raw streaming readings.
+rules:
+  - rule_id: SOIL_MOISTURE_LOW
+    sensor_type: soil_moisture
+    operator: lt
+    threshold: 20.0
+    severity: CRITICAL
+    alert_type: LOW_SOIL_MOISTURE
+
+  - rule_id: TEMP_HIGH
+    sensor_type: temperature
+    operator: gt
+    threshold: 35.0
+    severity: CRITICAL
+    alert_type: HIGH_TEMPERATURE
+
+  - rule_id: TEMP_LOW
+    sensor_type: temperature
+    operator: lt
+    threshold: 10.0
+    severity: WARNING
+    alert_type: LOW_TEMPERATURE
+
+  - rule_id: HUMIDITY_HIGH
+    sensor_type: air_humidity
+    operator: gt
+    threshold: 90.0
+    severity: WARNING
+    alert_type: HIGH_HUMIDITY
+
+sensor_silence:
+  rule_id: SENSOR_SILENCE
+  alert_type: SENSOR_SILENCE
+  severity: WARNING
+  timeout_seconds: 120
