@@ -1,24 +1,67 @@
-"""Hourly DAG that triggers the internal Spark pipeline API and verifies completion."""
-from datetime import datetime
-from urllib.request import Request, urlopen
-import json, time
+from datetime import datetime, timedelta
 from airflow import DAG
-from airflow.operators.python import PythonOperator
+from airflow.providers.standard.operators.python import PythonOperator
+from pipeline_client import (
+    check_health,
+    consume_weather_xcom,
+    fetch_weather_xcom,
+    trigger_spark_job,
+    wait_for_completion,
+)
 
-def trigger_pipeline():
-    req=Request("http://pipeline-api:8000/run",method="POST")
-    with urlopen(req,timeout=20) as response:
-        if response.status >= 300: raise RuntimeError(response.read().decode())
+DEFAULT_ARGS = {
+    "retries": 2,
+    "retry_delay": timedelta(seconds=30),
+}
 
-def wait_for_pipeline():
-    for _ in range(60):
-        with urlopen("http://pipeline-api:8000/health",timeout=10) as response: state=json.load(response)
-        if state["status"] == "success": return
-        if state["status"] == "failed": raise RuntimeError(state.get("error"))
-        time.sleep(10)
-    raise TimeoutError("Spark pipeline did not finish in 10 minutes")
 
-with DAG("hourly_greenhouse_pipeline",start_date=datetime(2026,1,1),schedule="@hourly",catchup=False,default_args={"retries":2},tags=["smart-greenhouse"]) as dag:
-    trigger=PythonOperator(task_id="trigger_spark_hudi_processing",python_callable=trigger_pipeline)
-    verify=PythonOperator(task_id="verify_gold_outputs",python_callable=wait_for_pipeline)
-    trigger >> verify
+def _health_task():
+    return check_health()
+
+
+def _fetch_weather_task(ti):
+    return fetch_weather_xcom(ti=ti, city="Tiznit,MA")
+
+
+def _consume_weather_task(ti):
+    return consume_weather_xcom(ti=ti, source_task_id="fetch_weather_context")
+
+
+def _trigger_hourly(ti):
+    return trigger_spark_job("hourly", ti=ti)
+
+
+def _wait_hourly(ti):
+    return wait_for_completion(ti=ti)
+
+
+with DAG(
+    dag_id="hourly_greenhouse_pipeline",
+    start_date=datetime(2026, 1, 1),
+    schedule="@hourly",
+    catchup=False,
+    default_args=DEFAULT_ARGS,
+    tags=["smart-greenhouse", "hourly"],
+) as dag:
+    health = PythonOperator(
+        task_id="check_pipeline_api_health",
+        python_callable=_health_task,
+    )
+    fetch_weather = PythonOperator(
+        task_id="fetch_weather_context",
+        python_callable=_fetch_weather_task,
+    )
+    log_weather = PythonOperator(
+        task_id="log_weather_from_xcom",
+        python_callable=_consume_weather_task,
+    )
+    trigger = PythonOperator(
+        task_id="trigger_spark_hudi_processing",
+        python_callable=_trigger_hourly,
+    )
+    verify = PythonOperator(
+        task_id="verify_gold_outputs",
+        python_callable=_wait_hourly,
+    )
+
+    health >> fetch_weather >> log_weather >> trigger >> verify

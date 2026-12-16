@@ -13,8 +13,16 @@ def load_rows(name):
     if not folder.exists(): return pd.DataFrame()
     rows=[]
     for f in folder.glob("*.json"):
-        for line in f.read_text().splitlines():
-            if line.strip(): rows.append(json.loads(line))
+        text=f.read_text()
+        try:
+            payload=json.loads(text)
+            if isinstance(payload,list):
+                rows.extend(payload)
+            elif isinstance(payload,dict):
+                rows.append(payload)
+        except json.JSONDecodeError:
+            for line in text.splitlines():
+                if line.strip(): rows.append(json.loads(line))
     return pd.DataFrame(rows)
 hourly=load_rows("greenhouse_hourly"); alerts=load_rows("alerts"); predictions=load_rows("predictions")
 if hourly.empty:
