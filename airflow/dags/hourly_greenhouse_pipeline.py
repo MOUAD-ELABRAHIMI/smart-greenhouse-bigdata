@@ -1,12 +1,10 @@
-"""Hourly DAG that triggers the internal Spark pipeline API and verifies completion."""
+"""Hourly DAG that triggers the internal Spark pipeline API and verifies Gold outputs."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
-from config.settings import get_settings
 from pipeline_client import (
     check_gold_quality,
     check_health,
@@ -16,9 +14,14 @@ from pipeline_client import (
     wait_for_completion,
 )
 
+from airflow import DAG
+from config.settings import get_settings
+
 DEFAULT_ARGS = {
+    "owner": "smart-greenhouse",
     "retries": 2,
     "retry_delay": timedelta(seconds=30),
+    "execution_timeout": timedelta(minutes=15),
 }
 
 
@@ -26,35 +29,41 @@ def _api_url() -> str:
     return get_settings().pipeline_api_url
 
 
-def _health_task():
+def _health_task() -> dict:
     return check_health(base_url=_api_url())
 
 
-def _fetch_weather_task(ti):
+def _fetch_weather_task(ti) -> dict:
     return fetch_weather_xcom(ti=ti, city="Tiznit,MA")
 
 
-def _consume_weather_task(ti):
+def _consume_weather_task(ti) -> dict:
     return consume_weather_xcom(ti=ti, source_task_id="fetch_weather_context")
 
 
-def _trigger_hourly(ti):
+def _trigger_hourly(ti) -> dict:
     return trigger_spark_job("hourly", ti=ti, base_url=_api_url())
 
 
-def _wait_hourly(ti):
-    return wait_for_completion(ti=ti, base_url=_api_url())
+def _wait_hourly(ti) -> dict:
+    return wait_for_completion(
+        ti=ti,
+        trigger_task_id="trigger_spark_hudi_processing",
+        base_url=_api_url(),
+    )
 
 
-def _check_gold_quality():
+def _check_gold_quality() -> dict:
     return check_gold_quality(gold_dir=get_settings().dashboard_gold_dir)
 
 
 with DAG(
     dag_id="hourly_greenhouse_pipeline",
+    description="Hourly orchestration: API health, weather XCom, Spark/Hudi batch, Gold quality",
     start_date=datetime(2026, 1, 1),
     schedule="@hourly",
     catchup=False,
+    max_active_runs=1,
     default_args=DEFAULT_ARGS,
     tags=["smart-greenhouse", "hourly"],
 ) as dag:
