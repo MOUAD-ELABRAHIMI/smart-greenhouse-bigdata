@@ -3,11 +3,11 @@
 ## Branching Workflow
 
 1. **Do not push directly to `main`.**
-2. Work on your assigned feature branch:
-   - Student 1 (Ingestion & Kafka): `feature/student-1-ingestion`
-   - Student 2 (Lakehouse & Hudi): `feature/student-2-lakehouse`
-   - Student 3 (Spark & MLlib): `feature/student-3-spark-ml`
-   - Student 4 (Airflow & Dashboard): `feature/student-4-airflow-dashboard`
+2. Work on a domain-scoped branch (`feat/...`, `fix/...`, `docs/...`, `chore/...`), for example:
+   - Ingestion & Kafka: `feat/ingestion`
+   - Lakehouse & Hudi: `feat/lakehouse`
+   - Spark & MLlib: `feat/spark-ml`
+   - Airflow & Dashboard: `feat/airflow-dashboard`
 3. Before starting new work, sync with `develop`:
    ```powershell
    git fetch origin

@@ -29,8 +29,4 @@ checkpoints/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Local only (Student  2)
-lakehouse/hudi/mor_demo.py
-lakehouse/hudi/inspect_tables.py
-lakehouse/tests/test_lakehouse.py
+.agents/

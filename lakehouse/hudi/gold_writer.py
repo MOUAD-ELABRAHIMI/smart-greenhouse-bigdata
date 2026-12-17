@@ -29,6 +29,7 @@ Each data.json is a list of rows: [{"greenhouse_id": "GH01", ...}, ...]
 Run after the Gold job:
     docker compose exec pipeline-api python -m lakehouse.hudi.gold_writer
 """
+
 from pyspark.sql import functions as F
 
 from lakehouse.config.lake_config import BUCKET, GOLD_BASE, SILVER_PATH, build_spark, s3_client
@@ -100,8 +101,9 @@ def export_gold_json(spark):
             print(f"{table_name}: not created yet, {key} not written")
             continue
         text, n_rows = to_json_array(spark.read.format("hudi").load(path))
-        s3.put_object(Bucket=BUCKET, Key=key, Body=text.encode("utf-8"),
-                      ContentType="application/json")
+        s3.put_object(
+            Bucket=BUCKET, Key=key, Body=text.encode("utf-8"), ContentType="application/json"
+        )
         print(f"{table_name}: {n_rows} rows -> s3://{BUCKET}/{key}")
 
 

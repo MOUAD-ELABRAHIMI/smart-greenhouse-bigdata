@@ -1,23 +1,4 @@
-"""Bronze layer: continuous Kafka -> MinIO writer (JSONL micro-batches).
-
-Rules of Bronze:
-- The original message is kept as it is (raw_payload).
-- Kafka information is kept (topic, partition, offset, key, Kafka time).
-- Append only: one new file per micro-batch, files are never changed.
-- Bad messages are NOT lost: they go to the quarantine folder with the reason
-  (quarantine/bronze_rejected/ingest_date=.../part-....jsonl).
-
-Files:
-    bronze/sensor_measurements/event_date=YYYY-MM-DD/part-<time>-<first offset>-<last offset>.jsonl
-
-The Spark job of Student 3 (spark/transformations/process_batch.py) reads these
-.jsonl files, so the format must stay JSONL.
-
-Run (it runs all the time, as the "bronze-writer" service):
-    docker compose up -d bronze-writer
-Test run (stop after 3 micro-batches):
-    docker compose exec pipeline-api python -m lakehouse.bronze.bronze_writer --max-batches 3
-"""
+"""Bronze layer: continuous Kafka -> MinIO writer (JSONL micro-batches + quarantine)."""
 
 from __future__ import annotations
 
@@ -258,7 +239,6 @@ def run_bronze_writer(
             elapsed = time.monotonic() - last_flush
             pending = len(buffer) + len(rejected)
             if pending and (pending >= batch_size or elapsed >= flush_interval_seconds):
-                # Write good and bad messages first, then commit the Kafka offsets
                 flush_micro_batch(s3_client, settings.minio_bucket, buffer)
                 flush_quarantine(s3_client, settings.minio_bucket, rejected)
                 consumer.commit()

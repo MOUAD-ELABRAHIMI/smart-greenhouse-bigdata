@@ -16,13 +16,17 @@ Run:
     docker compose exec pipeline-api python -m lakehouse.hudi.silver_writer
     docker compose exec pipeline-api python -m lakehouse.hudi.silver_writer --from-date 2026-12-16
 """
+
 import argparse
 
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
 from lakehouse.config.lake_config import (
-    BRONZE_PATH, QUARANTINE_PATH, SILVER_PATH, build_spark,
+    BRONZE_PATH,
+    QUARANTINE_PATH,
+    SILVER_PATH,
+    build_spark,
 )
 from lakehouse.hudi.table_config import silver_options
 from lakehouse.schemas.sensor_event import SENSOR_EVENT_SCHEMA, VALUE_RANGES
@@ -30,23 +34,41 @@ from lakehouse.schemas.sensor_event import SENSOR_EVENT_SCHEMA, VALUE_RANGES
 REQUIRED = ["event_id", "greenhouse_id", "sensor_id", "sensor_type", "value", "timestamp"]
 
 SILVER_COLUMNS = [
-    "event_id", "greenhouse_id", "sensor_id", "sensor_type", "value", "unit",
-    "event_ts", "event_date", "kafka_ts", "kafka_topic", "kafka_partition",
-    "kafka_offset", "ingested_at", "validation_status",
+    "event_id",
+    "greenhouse_id",
+    "sensor_id",
+    "sensor_type",
+    "value",
+    "unit",
+    "event_ts",
+    "event_date",
+    "kafka_ts",
+    "kafka_topic",
+    "kafka_partition",
+    "kafka_offset",
+    "ingested_at",
+    "validation_status",
 ]
 
 # Only the fields we need from one Bronze JSONL line
-BRONZE_ENVELOPE_SCHEMA = T.StructType([
-    T.StructField("raw_payload", T.StringType()),
-    T.StructField("ingested_at", T.StringType()),
-    T.StructField("kafka_metadata", T.StructType([
-        T.StructField("topic", T.StringType()),
-        T.StructField("partition", T.IntegerType()),
-        T.StructField("offset", T.LongType()),
-        T.StructField("key", T.StringType()),
-        T.StructField("kafka_timestamp_ms", T.LongType()),
-    ])),
-])
+BRONZE_ENVELOPE_SCHEMA = T.StructType(
+    [
+        T.StructField("raw_payload", T.StringType()),
+        T.StructField("ingested_at", T.StringType()),
+        T.StructField(
+            "kafka_metadata",
+            T.StructType(
+                [
+                    T.StructField("topic", T.StringType()),
+                    T.StructField("partition", T.IntegerType()),
+                    T.StructField("offset", T.LongType()),
+                    T.StructField("key", T.StringType()),
+                    T.StructField("kafka_timestamp_ms", T.LongType()),
+                ]
+            ),
+        ),
+    ]
+)
 
 
 def read_bronze(spark, from_date=None):
@@ -97,9 +119,7 @@ def _reason_column():
     all_fields_null = F.lit(True)
     for field in SENSOR_EVENT_SCHEMA.fieldNames():
         all_fields_null = all_fields_null & F.col(f"parsed.{field}").isNull()
-    reason = F.when(
-        F.col("parsed").isNull() | all_fields_null, F.lit("bad_json")
-    ).otherwise(reason)
+    reason = F.when(F.col("parsed").isNull() | all_fields_null, F.lit("bad_json")).otherwise(reason)
     return reason
 
 
@@ -107,8 +127,14 @@ def prepare_silver(rows_df):
     """Flat Bronze rows -> one DataFrame with a validation_status column."""
     parsed = rows_df.withColumn("parsed", F.from_json("raw_value", SENSOR_EVENT_SCHEMA))
     rows = parsed.select(
-        "parsed", "raw_value", "kafka_topic", "kafka_partition", "kafka_offset",
-        "kafka_ts", "ingested_at", "parsed.*",
+        "parsed",
+        "raw_value",
+        "kafka_topic",
+        "kafka_partition",
+        "kafka_offset",
+        "kafka_ts",
+        "ingested_at",
+        "parsed.*",
     )
     rows = (
         # Same id values as the Spark jobs (for example "serre_01"): only trim spaces
@@ -124,8 +150,13 @@ def split_valid(checked_df):
     """Return (good rows for Silver, bad rows for quarantine)."""
     good = checked_df.filter("validation_status = 'valid'").select(*SILVER_COLUMNS)
     bad = checked_df.filter("validation_status <> 'valid'").select(
-        "raw_value", "validation_status", "kafka_topic", "kafka_partition",
-        "kafka_offset", "kafka_ts", "ingested_at",
+        "raw_value",
+        "validation_status",
+        "kafka_topic",
+        "kafka_partition",
+        "kafka_offset",
+        "kafka_ts",
+        "ingested_at",
         F.current_date().alias("rejected_date"),
     )
     return good, bad

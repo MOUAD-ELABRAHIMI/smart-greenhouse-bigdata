@@ -1,51 +1,39 @@
-"""Create the MinIO bucket and the folders (prefixes) of the data lake.
+"""Create the MinIO bucket and Medallion prefixes used by the pipeline."""
 
-It waits for MinIO to be ready, and it stops with a clear message
-if the user name or password is wrong.
+from __future__ import annotations
 
-Run:  docker compose exec pipeline-api python -m lakehouse.bronze.init_bucket
-"""
-import os
+import logging
 import sys
 import time
+from typing import Any
 
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError, EndpointConnectionError
 
-ENDPOINT = os.getenv("MINIO_ENDPOINT", "http://localhost:9000")
-BUCKET = os.getenv("MINIO_BUCKET", "smart-greenhouse")
+from config.settings import configure_logging, get_settings
 
-PREFIXES = [
+logger = logging.getLogger(__name__)
+
+MEDALLION_PREFIXES: tuple[str, ...] = (
     "bronze/sensor_measurements/",
     "silver/sensor_measurements/",
     "gold/gold_greenhouse_hourly/",
     "gold/gold_alerts/",
     "gold/gold_soil_moisture_predictions/",
-    "gold/greenhouse_hourly/",   # JSON export: data.json
-    "gold/alerts/",              # JSON export: data.json
-    "gold/predictions/",         # JSON export: data.json
+    "gold/greenhouse_hourly/",
+    "gold/alerts/",
+    "gold/predictions/",
     "gold/soil_moisture_predictions/",
     "quarantine/bronze_rejected/",
     "quarantine/silver_rejected/",
-]
+)
 
 
-def make_client():
-    return boto3.client(
-        "s3",
-        endpoint_url=ENDPOINT,
-        aws_access_key_id=os.getenv("MINIO_ROOT_USER", "greenhouse"),
-        aws_secret_access_key=os.getenv("MINIO_ROOT_PASSWORD", "greenhouse-secret-change-me"),
-        config=Config(signature_version="s3v4"),
-        region_name="us-east-1",
-    )
-
-
-def bucket_exists(s3):
-    """True if the bucket exists. Stops on wrong credentials."""
+def bucket_exists(s3_client: Any, bucket: str) -> bool:
+    """Return True if the bucket exists, or exit clearly on invalid credentials."""
     try:
-        s3.head_bucket(Bucket=BUCKET)
+        s3_client.head_bucket(Bucket=bucket)
         return True
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code", "")
@@ -56,24 +44,48 @@ def bucket_exists(s3):
         raise
 
 
-def main(retries=20, wait_seconds=3):
-    s3 = make_client()
+def init_bucket(retries: int = 20, wait_seconds: int = 3) -> None:
+    """Wait for MinIO, ensure the target bucket exists, and create Medallion prefixes."""
+    settings = get_settings()
+    s3_client = boto3.client(
+        "s3",
+        endpoint_url=settings.minio_endpoint,
+        aws_access_key_id=settings.minio_root_user,
+        aws_secret_access_key=settings.minio_root_password,
+        config=Config(signature_version="s3v4"),
+        region_name="us-east-1",
+    )
+    bucket = settings.minio_bucket
+
     for attempt in range(1, retries + 1):
         try:
-            exists = bucket_exists(s3)
+            exists = bucket_exists(s3_client, bucket)
             break
         except EndpointConnectionError:
-            print(f"MinIO not ready ({attempt}/{retries}), waiting {wait_seconds}s ...")
+            logger.info(
+                "MinIO not ready (%d/%d), waiting %ds...",
+                attempt,
+                retries,
+                wait_seconds,
+            )
             time.sleep(wait_seconds)
     else:
-        sys.exit(f"MinIO is not reachable at {ENDPOINT}")
+        sys.exit(f"MinIO is not reachable at {settings.minio_endpoint}")
 
     if not exists:
-        s3.create_bucket(Bucket=BUCKET)
-        print(f"Bucket created: {BUCKET}")
-    for prefix in PREFIXES:
-        s3.put_object(Bucket=BUCKET, Key=prefix)
-    print(f"Bucket ready: {BUCKET} ({len(PREFIXES)} folders)")
+        s3_client.create_bucket(Bucket=bucket)
+        logger.info("Bucket created: %s", bucket)
+
+    for prefix in MEDALLION_PREFIXES:
+        s3_client.put_object(Bucket=bucket, Key=prefix)
+
+    logger.info("Bucket ready: %s (%d prefixes)", bucket, len(MEDALLION_PREFIXES))
+
+
+def main() -> None:
+    """CLI entry point for initializing MinIO bucket prefixes."""
+    configure_logging()
+    init_bucket()
 
 
 if __name__ == "__main__":

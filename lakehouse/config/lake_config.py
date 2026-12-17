@@ -6,6 +6,7 @@ so every job writes to the same places with the same settings.
 Run jobs with `python -m ...` (not `spark-submit`), so that the
 packages below are downloaded when Spark starts.
 """
+
 import os
 
 # ---------------------------------------------------------------------------
@@ -38,9 +39,9 @@ def lake_path(*parts):
 
 
 # One place for every path of the Medallion layers
-BRONZE_PATH = lake_path("bronze", "sensor_measurements")          # JSONL, from bronze_writer.py
+BRONZE_PATH = lake_path("bronze", "sensor_measurements")  # JSONL, from bronze_writer.py
 BRONZE_QUARANTINE_PATH = lake_path("quarantine", "bronze_rejected")  # JSONL, bad Kafka messages
-QUARANTINE_PATH = lake_path("quarantine", "silver_rejected")       # Parquet, rows refused by Silver
+QUARANTINE_PATH = lake_path("quarantine", "silver_rejected")  # Parquet, rows refused by Silver
 SILVER_PATH = lake_path("silver", "sensor_measurements")
 GOLD_BASE = lake_path("gold")
 DEMO_PATH = lake_path("demo", "mor_demo")
@@ -71,9 +72,7 @@ def spark_packages(with_kafka=False):
         f"com.amazonaws:aws-java-sdk-bundle:{AWS_SDK_VERSION}",
     ]
     if with_kafka:
-        packages.append(
-            f"org.apache.spark:spark-sql-kafka-0-10_2.12:{pyspark.__version__}"
-        )
+        packages.append(f"org.apache.spark:spark-sql-kafka-0-10_2.12:{pyspark.__version__}")
     return ",".join(packages)
 
 
@@ -96,17 +95,23 @@ def build_spark(app_name, with_kafka=False):
         .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")
         .config("spark.kryo.registrator", "org.apache.spark.HoodieSparkKryoRegistrar")
         .config("spark.sql.extensions", "org.apache.spark.sql.hudi.HoodieSparkSessionExtension")
-        .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.hudi.catalog.HoodieCatalog")
+        .config(
+            "spark.sql.catalog.spark_catalog", "org.apache.spark.sql.hudi.catalog.HoodieCatalog"
+        )
         # S3A settings for MinIO
         .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
         .config("spark.hadoop.fs.s3a.endpoint", MINIO_ENDPOINT)
         .config("spark.hadoop.fs.s3a.access.key", MINIO_USER)
         .config("spark.hadoop.fs.s3a.secret.key", MINIO_PASSWORD)
         .config("spark.hadoop.fs.s3a.path.style.access", "true")
-        .config("spark.hadoop.fs.s3a.connection.ssl.enabled",
-                str(MINIO_ENDPOINT.startswith("https")).lower())
-        .config("spark.hadoop.fs.s3a.aws.credentials.provider",
-                "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider")
+        .config(
+            "spark.hadoop.fs.s3a.connection.ssl.enabled",
+            str(MINIO_ENDPOINT.startswith("https")).lower(),
+        )
+        .config(
+            "spark.hadoop.fs.s3a.aws.credentials.provider",
+            "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider",
+        )
     )
     spark = builder.getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
