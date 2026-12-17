@@ -1,6 +1,12 @@
+"""Hourly DAG that triggers the internal Spark pipeline API and verifies completion."""
+
+from __future__ import annotations
+
 from datetime import datetime, timedelta
+
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
+from config.settings import get_settings
 from pipeline_client import (
     check_gold_quality,
     check_health,
@@ -16,8 +22,12 @@ DEFAULT_ARGS = {
 }
 
 
+def _api_url() -> str:
+    return get_settings().pipeline_api_url
+
+
 def _health_task():
-    return check_health()
+    return check_health(base_url=_api_url())
 
 
 def _fetch_weather_task(ti):
@@ -29,15 +39,15 @@ def _consume_weather_task(ti):
 
 
 def _trigger_hourly(ti):
-    return trigger_spark_job("hourly", ti=ti)
+    return trigger_spark_job("hourly", ti=ti, base_url=_api_url())
 
 
 def _wait_hourly(ti):
-    return wait_for_completion(ti=ti)
+    return wait_for_completion(ti=ti, base_url=_api_url())
 
 
 def _check_gold_quality():
-    return check_gold_quality()
+    return check_gold_quality(gold_dir=get_settings().dashboard_gold_dir)
 
 
 with DAG(

@@ -1,6 +1,6 @@
 # Git workflow
 
-Work starts from `develop` or the assigned student feature branch (`feature/student-1-ingestion`, `feature/student-2-lakehouse`, `feature/student-3-spark-ml`, `feature/student-4-airflow-dashboard`).
+Work starts from `develop` using domain-based feature branches (`feat/ingestion`, `feat/lakehouse`, `feat/spark-ml`, `feat/airflow-dashboard`, or task-specific `feat/...`, `fix/...`, `docs/...`, `chore/...` branches).
 
 1. Pull the latest `develop` before starting new work.
 2. Commit changes on your assigned feature branch using Conventional Commit messages.

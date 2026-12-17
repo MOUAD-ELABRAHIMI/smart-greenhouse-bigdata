@@ -1,6 +1,12 @@
+"""Daily DAG reusing the pipeline API trigger for daily greenhouse analytics."""
+
+from __future__ import annotations
+
 from datetime import datetime, timedelta
+
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
+from config.settings import get_settings
 from pipeline_client import (
     check_health,
     consume_weather_xcom,
@@ -15,8 +21,12 @@ DEFAULT_ARGS = {
 }
 
 
+def _api_url() -> str:
+    return get_settings().pipeline_api_url
+
+
 def _health_task():
-    return check_health()
+    return check_health(base_url=_api_url())
 
 
 def _fetch_weather_task(ti):
@@ -28,11 +38,11 @@ def _consume_weather_task(ti):
 
 
 def _trigger_daily(ti):
-    return trigger_spark_job("daily_ml", ti=ti)
+    return trigger_spark_job("daily_ml", ti=ti, base_url=_api_url())
 
 
 def _wait_daily(ti):
-    return wait_for_completion(ti=ti)
+    return wait_for_completion(ti=ti, base_url=_api_url())
 
 
 with DAG(
