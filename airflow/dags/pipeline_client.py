@@ -110,13 +110,31 @@ def _count_valid_json_rows(
     folder: Path,
     required_keys: tuple[str, ...] = ("greenhouse_id",),
 ) -> tuple[int, int]:
-    """Validate JSON/NDJSON files in a Gold folder and return (file_count, row_count)."""
+    """Validate JSON or NDJSON files in a Gold folder and return (file_count, row_count)."""
     json_files = sorted(folder.glob("*.json"))
     row_count = 0
     for file_path in json_files:
-        for line_num, raw_line in enumerate(
-            file_path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
+        raw_text = file_path.read_text(encoding="utf-8").strip()
+        if not raw_text:
+            continue
+        try:
+            payload = json.loads(raw_text)
+        except json.JSONDecodeError:
+            payload = None
+
+        if isinstance(payload, list):
+            for idx, record in enumerate(payload, start=1):
+                if not isinstance(record, dict) or any(k not in record for k in required_keys):
+                    raise ValueError(f"Invalid record in {file_path}[{idx}]")
+                row_count += 1
+            continue
+        if isinstance(payload, dict):
+            if any(k not in payload for k in required_keys):
+                raise ValueError(f"Invalid record in {file_path}")
+            row_count += 1
+            continue
+
+        for line_num, raw_line in enumerate(raw_text.splitlines(), start=1):
             if not raw_line.strip():
                 continue
             record = json.loads(raw_line)
