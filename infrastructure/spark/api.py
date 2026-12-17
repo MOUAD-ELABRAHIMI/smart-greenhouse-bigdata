@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import threading
 
@@ -23,6 +24,8 @@ def run_job() -> None:
     state.update(status="running", error=None)
     cmd = [
         "spark-submit",
+        "--driver-memory",
+        os.getenv("SPARK_DRIVER_MEMORY", "2g"),
         "--packages",
         f"org.apache.hudi:hudi-spark3.5-bundle_2.12:{HUDI_VERSION}",
         "/opt/smart-greenhouse/spark/transformations/process_batch.py",
