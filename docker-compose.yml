@@ -86,6 +86,7 @@ services:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow:8080/execution/
+      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-smart-greenhouse-airflow-jwt-secret-change-me}
       AIRFLOW_UID: ${AIRFLOW_UID:-50000}
       PYTHONPATH: /opt/airflow
     volumes:
