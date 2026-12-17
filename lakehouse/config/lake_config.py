@@ -25,7 +25,7 @@ MINIO_PASSWORD = os.getenv("MINIO_ROOT_PASSWORD", "greenhouse-secret-change-me")
 BUCKET = os.getenv("MINIO_BUCKET", "smart-greenhouse")
 
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
-KAFKA_TOPIC = os.getenv("KAFKA_TOPIC_SENSOR_MEASUREMENTS", "sensor.measurements.v1")
+KAFKA_TOPIC = os.getenv("KAFKA_TOPIC_SENSOR_MEASUREMENTS", "mesures_serre")
 
 # Root of the lake. Default = the MinIO bucket.
 # For a test without MinIO you can set LAKE_BASE_PATH=/tmp/lake
@@ -38,9 +38,9 @@ def lake_path(*parts):
 
 
 # One place for every path of the Medallion layers
-BRONZE_PATH = lake_path("bronze", "sensor_measurements")
-BRONZE_CHECKPOINT = lake_path("checkpoints", "bronze_sensor_measurements")
-QUARANTINE_PATH = lake_path("quarantine", "sensor_measurements")
+BRONZE_PATH = lake_path("bronze", "sensor_measurements")          # JSONL, from bronze_writer.py
+BRONZE_QUARANTINE_PATH = lake_path("quarantine", "bronze_rejected")  # JSONL, bad Kafka messages
+QUARANTINE_PATH = lake_path("quarantine", "silver_rejected")       # Parquet, rows refused by Silver
 SILVER_PATH = lake_path("silver", "sensor_measurements")
 GOLD_BASE = lake_path("gold")
 DEMO_PATH = lake_path("demo", "mor_demo")
