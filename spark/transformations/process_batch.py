@@ -28,6 +28,7 @@ from lakehouse.hudi.table_config import (
 logger = logging.getLogger(__name__)
 
 SENSOR_TYPES: list[str] = ["temperature", "air_humidity", "soil_moisture", "light_intensity"]
+IRRIGATION_THRESHOLD = 20.0
 FEATURE_COLUMNS: list[str] = [
     "soil_moisture",
     "temperature",
@@ -86,6 +87,7 @@ def build_spark() -> SparkSession:
     return (
         SparkSession.builder.appName("smart-greenhouse-batch")
         .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")
+        .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.extensions", "org.apache.spark.sql.hudi.HoodieSparkSessionExtension")
         .config(
             "spark.sql.catalog.spark_catalog",
@@ -189,8 +191,16 @@ def process(spark: SparkSession, input_path: str, output_base: str, export_dir: 
         .mode("append")
         .save(f"{output_base}/{GOLD_ALERTS_TABLE}")
     )
-    hourly.coalesce(1).write.mode("overwrite").json(f"{export_dir}/greenhouse_hourly")
-    alerts.coalesce(1).write.mode("overwrite").json(f"{export_dir}/alerts")
+    hourly_export = hourly.select(
+        "greenhouse_id",
+        F.date_format(F.col("hour"), "yyyy-MM-dd'T'HH:mm:ss'Z'").alias("hour"),
+        "temperature",
+        "air_humidity",
+        "soil_moisture",
+        "light_intensity",
+    )
+    hourly_export.coalesce(1).write.mode("overwrite").json(f"{export_dir}/greenhouse_hourly")
+    alerts.coalesce(1).write.mode("overwrite").json(f"{export_dir}/alerts_batch")
 
     train = silver_with_features(valid)
     if train.count() >= 8:
@@ -250,7 +260,22 @@ def process(spark: SparkSession, input_path: str, output_base: str, export_dir: 
                 .mode("append")
                 .save(f"{output_base}/{GOLD_PREDICTIONS_TABLE}")
             )
-            pred_out.coalesce(1).write.mode("overwrite").json(f"{export_dir}/predictions")
+            latest_predictions = (
+                pred_out.withColumn(
+                    "_prediction_rank",
+                    F.row_number().over(
+                        Window.partitionBy("greenhouse_id").orderBy(F.col("event_ts").desc())
+                    ),
+                )
+                .filter(F.col("_prediction_rank") == 1)
+                .drop("_prediction_rank")
+            )
+            prediction_export = latest_predictions.select(
+                "greenhouse_id",
+                F.col("prediction").cast("double").alias("predicted_soil_moisture"),
+                (F.col("prediction") < IRRIGATION_THRESHOLD).alias("irrigation_needed"),
+            )
+            prediction_export.coalesce(1).write.mode("overwrite").json(f"{export_dir}/predictions")
             spark.createDataFrame(
                 [(float(metrics[0]), float(metrics[1]), r2)],
                 "rmse double, mae double, r2 double",
