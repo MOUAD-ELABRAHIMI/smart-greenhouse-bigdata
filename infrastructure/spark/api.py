@@ -24,8 +24,12 @@ def run_job() -> None:
     state.update(status="running", error=None)
     cmd = [
         "spark-submit",
+        "--master",
+        os.getenv("SPARK_MASTER", "local[2]"),
         "--driver-memory",
-        os.getenv("SPARK_DRIVER_MEMORY", "2g"),
+        os.getenv("SPARK_DRIVER_MEMORY", "1536m"),
+        "--conf",
+        "spark.sql.shuffle.partitions=2",
         "--packages",
         f"org.apache.hudi:hudi-spark3.5-bundle_2.12:{HUDI_VERSION}",
         "/opt/smart-greenhouse/spark/transformations/process_batch.py",
