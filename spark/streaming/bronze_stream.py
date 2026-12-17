@@ -63,6 +63,7 @@ def build_spark() -> SparkSession:
     return (
         SparkSession.builder.appName("smart-greenhouse-stream")
         .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")
+        .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.extensions", "org.apache.spark.sql.hudi.HoodieSparkSessionExtension")
         .config(
             "spark.sql.catalog.spark_catalog",
@@ -275,9 +276,17 @@ def main() -> None:
                 .mode("append")
                 .save(f"{settings.hudi_base_path}/{GOLD_ALERTS_TABLE}")
             )
-            alerts_df.coalesce(1).write.mode("append").json(
-                f"{settings.gold_export_dir}/alerts_stream"
+            alert_export = alerts_df.select(
+                "greenhouse_id",
+                F.date_format(
+                    F.date_trunc("hour", F.col("event_ts")),
+                    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                ).alias("hour"),
+                F.lower(F.col("alert_type")).alias("alert_type"),
+                "value",
+                "threshold",
             )
+            alert_export.coalesce(1).write.mode("append").json(f"{settings.gold_export_dir}/alerts")
             logger.info("Batch %d triggered %d raw-reading alerts", batch_id, alert_count)
 
     silver_alerts_query = (
