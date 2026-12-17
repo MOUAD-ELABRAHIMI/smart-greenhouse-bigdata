@@ -350,8 +350,51 @@ services:
       - ./config:/app/config:ro
       - ./data:/data
 
+  gold-api:
+    image: python:3.12-slim
+    restart: unless-stopped
+    environment:
+      GOLD_DIR: /data/gold
+      GOLD_API_PORT: "8001"
+    volumes:
+      - ./data/gold:/data/gold:ro
+      - ./infrastructure/grafana/gold_api.py:/app/gold_api.py:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: python /app/gold_api.py
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    restart: unless-stopped
+    depends_on:
+      gold-api:
+        condition: service_healthy
+    environment:
+      GF_INSTALL_PLUGINS: yesoreyeram-infinity-datasource
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data/gold:/data/gold:ro
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
 volumes:
   mosquitto-data:
   kafka-data:
   minio-data:
   postgres-data:
+  grafana-data:
