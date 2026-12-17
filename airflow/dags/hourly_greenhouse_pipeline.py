@@ -1,61 +1,68 @@
-"""Hourly DAG that triggers the internal Spark pipeline API and verifies completion."""
+"""Hourly DAG that triggers the Spark/Hudi batch pipeline and verifies Gold outputs."""
 
 from __future__ import annotations
 
-import json
-import logging
-import time
-from datetime import datetime
-from urllib.request import Request, urlopen
+from datetime import datetime, timedelta
 
-from airflow.operators.python import PythonOperator
+from airflow.providers.standard.operators.python import PythonOperator
+from pipeline_client import (
+    check_gold_quality,
+    trigger_spark_job,
+    wait_for_completion,
+)
 
 from airflow import DAG
 from config.settings import get_settings
 
-logger = logging.getLogger(__name__)
+DEFAULT_ARGS = {
+    "owner": "smart-greenhouse",
+    "retries": 2,
+    "retry_delay": timedelta(seconds=30),
+    "execution_timeout": timedelta(minutes=15),
+}
 
 
-def trigger_pipeline() -> None:
-    """Send POST /run request to the pipeline API service."""
-    settings = get_settings()
-    req = Request(f"{settings.pipeline_api_url}/run", method="POST")
-    with urlopen(req, timeout=20) as response:
-        if response.status >= 300:
-            raise RuntimeError(response.read().decode("utf-8"))
-    logger.info("Triggered Spark pipeline via %s", settings.pipeline_api_url)
+def _api_url() -> str:
+    return get_settings().pipeline_api_url
 
 
-def wait_for_pipeline() -> None:
-    """Poll pipeline API /health until completion or failure."""
-    settings = get_settings()
-    health_url = f"{settings.pipeline_api_url}/health"
-    for _ in range(60):
-        with urlopen(health_url, timeout=10) as response:
-            state = json.load(response)
-        if state["status"] == "success":
-            logger.info("Pipeline completed successfully")
-            return
-        if state["status"] == "failed":
-            raise RuntimeError(state.get("error"))
-        time.sleep(10)
-    raise TimeoutError("Spark pipeline did not finish in 10 minutes")
+def _trigger_hourly(ti) -> dict:
+    return trigger_spark_job("hourly", ti=ti, base_url=_api_url())
+
+
+def _wait_hourly(ti) -> dict:
+    return wait_for_completion(
+        ti=ti,
+        trigger_task_id="trigger_spark_hudi_processing",
+        base_url=_api_url(),
+    )
+
+
+def _check_gold_quality() -> dict:
+    return check_gold_quality(gold_dir=get_settings().dashboard_gold_dir)
 
 
 with DAG(
-    "hourly_greenhouse_pipeline",
+    dag_id="hourly_greenhouse_pipeline",
+    description="Hourly orchestration: trigger Spark/Hudi batch job, wait, and verify Gold data",
     start_date=datetime(2026, 1, 1),
     schedule="@hourly",
     catchup=False,
-    default_args={"retries": 2},
-    tags=["smart-greenhouse"],
+    max_active_runs=1,
+    default_args=DEFAULT_ARGS,
+    tags=["smart-greenhouse", "hourly"],
 ) as dag:
     trigger = PythonOperator(
         task_id="trigger_spark_hudi_processing",
-        python_callable=trigger_pipeline,
+        python_callable=_trigger_hourly,
     )
     verify = PythonOperator(
         task_id="verify_gold_outputs",
-        python_callable=wait_for_pipeline,
+        python_callable=_wait_hourly,
     )
-    trigger >> verify
+    quality = PythonOperator(
+        task_id="check_gold_data_quality",
+        python_callable=_check_gold_quality,
+    )
+
+    trigger >> verify >> quality

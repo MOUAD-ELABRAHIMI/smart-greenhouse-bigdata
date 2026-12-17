@@ -1,0 +1,12 @@
+apiVersion: 1
+
+datasources:
+  - name: Smart Greenhouse Gold API
+    uid: smart-greenhouse-gold
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    url: http://gold-api:8001
+    isDefault: true
+    editable: true
+    jsonData:
+      http_method: GET
