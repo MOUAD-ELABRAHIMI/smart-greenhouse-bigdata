@@ -33,7 +33,7 @@ def _trigger_daily(ti) -> dict:
 def _wait_daily(ti) -> dict:
     return wait_for_completion(
         ti=ti,
-        trigger_task_id="trigger_daily_spark_analytics",
+        trigger_task_id="trigger_daily_ml_and_hudi_audit",
         base_url=_api_url(),
     )
 
@@ -44,7 +44,7 @@ def _check_daily_gold_quality() -> dict:
 
 with DAG(
     dag_id="daily_greenhouse_analytics",
-    description="Daily orchestration: trigger Spark MLlib batch job, wait, and verify Gold data",
+    description="Daily orchestration: trigger Spark MLlib training + Hudi audit, wait, and validate ML Gold outputs",
     start_date=datetime(2026, 1, 1),
     schedule="@daily",
     catchup=False,
@@ -53,15 +53,15 @@ with DAG(
     tags=["smart-greenhouse", "daily", "mllib"],
 ) as dag:
     trigger = PythonOperator(
-        task_id="trigger_daily_spark_analytics",
+        task_id="trigger_daily_ml_and_hudi_audit",
         python_callable=_trigger_daily,
     )
     verify = PythonOperator(
-        task_id="verify_daily_gold_outputs",
+        task_id="wait_for_daily_ml_completion",
         python_callable=_wait_daily,
     )
     quality = PythonOperator(
-        task_id="check_daily_gold_data_quality",
+        task_id="validate_daily_ml_predictions_and_metrics",
         python_callable=_check_daily_gold_quality,
     )
 
