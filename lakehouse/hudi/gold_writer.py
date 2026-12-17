@@ -17,11 +17,22 @@ Needed columns for each Gold table:
 - gold_alerts                    : greenhouse_id, sensor_id, event_ts, alert_type
 - gold_soil_moisture_predictions : greenhouse_id, prediction_ts
 `updated_at` is added here if it is missing.
+
+JSON export for the dashboard (MinIO only):
+
+    gold/
+    ├── greenhouse_hourly/data.json
+    ├── alerts/data.json
+    └── predictions/data.json
+
+Each data.json is a list of rows: [{"greenhouse_id": "GH01", ...}, ...]
+Run after the Gold job:
+    docker compose exec pipeline-api python -m lakehouse.hudi.gold_writer
 """
 from pyspark.sql import functions as F
 
-from lakehouse.config.lake_config import GOLD_BASE, SILVER_PATH
-from lakehouse.hudi.table_config import GOLD_TABLES, gold_options
+from lakehouse.config.lake_config import BUCKET, GOLD_BASE, SILVER_PATH, build_spark, s3_client
+from lakehouse.hudi.table_config import GOLD_JSON_NAMES, GOLD_TABLES, gold_options
 
 
 def gold_path(table_name):
@@ -53,3 +64,52 @@ def write_gold(df, table_name):
     df.write.format("hudi").options(**gold_options(table_name)).mode("append").save(
         gold_path(table_name)
     )
+
+
+# --------------------------------------------------------------- JSON export
+def json_key(table_name):
+    """MinIO key of the JSON file, for example gold/alerts/data.json."""
+    return f"gold/{GOLD_JSON_NAMES[table_name]}/data.json"
+
+
+def hudi_table_exists(spark, path):
+    """True if a Hudi table was already written at this path."""
+    jvm = spark._jvm
+    props = jvm.org.apache.hadoop.fs.Path(f"{path}/.hoodie/hoodie.properties")
+    return props.getFileSystem(spark._jsc.hadoopConfiguration()).exists(props)
+
+
+def to_json_array(df):
+    """DataFrame -> one JSON text: a list of rows. Hudi meta columns are removed.
+
+    Gold tables are small (a few thousand rows), so it is safe to
+    bring them to the driver and write one single file.
+    """
+    keep = [c for c in df.columns if not c.startswith("_hoodie_")]
+    rows = df.select(*keep).toJSON().collect()
+    return "[" + ",".join(rows) + "]", len(rows)
+
+
+def export_gold_json(spark):
+    """Write gold/<name>/data.json in MinIO for every Gold table that exists."""
+    s3 = s3_client()
+    for table_name in GOLD_TABLES:
+        path = gold_path(table_name)
+        key = json_key(table_name)
+        if not hudi_table_exists(spark, path):
+            print(f"{table_name}: not created yet, {key} not written")
+            continue
+        text, n_rows = to_json_array(spark.read.format("hudi").load(path))
+        s3.put_object(Bucket=BUCKET, Key=key, Body=text.encode("utf-8"),
+                      ContentType="application/json")
+        print(f"{table_name}: {n_rows} rows -> s3://{BUCKET}/{key}")
+
+
+def main():
+    spark = build_spark("gold-json-export")
+    export_gold_json(spark)
+    spark.stop()
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,22 @@ Owner: Student 2 — branch `feature/student-2-lakehouse`
 | Quarantine | `quarantine/sensor_measurements/` | Parquet | Bad messages + the reason |
 | Silver | `silver/sensor_measurements/greenhouse_id=.../event_date=.../` | **Hudi Merge-on-Read** | Clean measurements, one row per sensor reading |
 | Gold | `gold/<table>/greenhouse_id=.../` | Hudi Copy-on-Write | Hourly averages, alerts, soil moisture predictions per greenhouse |
+| Gold JSON | `gold/greenhouse_hourly/data.json`, `gold/alerts/data.json`, `gold/predictions/data.json` | JSON list of rows | Copy of each Gold table for the dashboard |
+
+Gold JSON layout in MinIO (bucket `smart-greenhouse`):
+
+```
+gold/
+├── greenhouse_hourly/
+│   └── data.json
+├── alerts/
+│   └── data.json
+└── predictions/
+    └── data.json
+```
+
+The Hudi tables (`gold/gold_*`) are the source of truth. The `data.json` files are
+rebuilt from them by `python -m lakehouse.hudi.gold_writer`.
 
 ## Silver design
 
@@ -32,7 +48,7 @@ Owner: Student 2 — branch `feature/student-2-lakehouse`
 | `bronze/bronze_writer.py` | Kafka -> Bronze Parquet (checkpoint = no message written twice) |
 | `hudi/table_config.py` | Hudi options: `silver_options()`, `gold_options()` (old `hudi_options()` kept) |
 | `hudi/silver_writer.py` | Bronze -> checks -> Silver MoR upsert; bad rows -> quarantine |
-| `hudi/gold_writer.py` | `read_silver()` and `write_gold()` helpers for the Spark job |
+| `hudi/gold_writer.py` | `read_silver()`, `write_gold()` helpers + `export_gold_json()` (writes the 3 `data.json` files to MinIO) |
 | `hudi/mor_demo.py` | Shows MoR step by step: base file, log file, snapshot vs read_optimized, compaction |
 | `hudi/inspect_tables.py` | Prints type, rows, partitions and commits of every table |
 | `tests/test_lakehouse.py` | Tests for options and cleaning rules (local Spark, no Docker needed) |
@@ -46,6 +62,7 @@ downloaded when Spark starts (internet is needed the first time).
 docker compose exec pipeline-api python -m lakehouse.bronze.init_bucket
 docker compose exec pipeline-api python -m lakehouse.bronze.bronze_writer      # add --continuous to keep it running
 docker compose exec pipeline-api python -m lakehouse.hudi.silver_writer        # add --from-date YYYY-MM-DD
+docker compose exec pipeline-api python -m lakehouse.hudi.gold_writer          # after the Gold job: writes data.json files
 docker compose exec pipeline-api python -m lakehouse.hudi.inspect_tables
 docker compose exec pipeline-api python -m lakehouse.hudi.mor_demo
 docker compose exec pipeline-api python -m pytest lakehouse/tests -q           # needs pytest in the image
@@ -61,4 +78,5 @@ To test without MinIO, write to a local folder: `-e LAKE_BASE_PATH=/opt/smart-gr
 - **Student 3 (Spark):** to use the new tables, read Silver with `read_silver(spark)`
   and write Gold with `write_gold(df, table_name)`. Needed columns are listed in `hudi/gold_writer.py`.
   The old `hudi_options()` still works, so nothing breaks before you switch.
-- **Student 4 (Airflow):** hourly order = `bronze_writer` -> `silver_writer` -> Gold job.
+- **Student 4 (Airflow + dashboard):** hourly order = `bronze_writer` -> `silver_writer` -> Gold job -> `gold_writer` (JSON export).
+  The dashboard reads `s3://smart-greenhouse/gold/<name>/data.json` from MinIO (a JSON list of rows).

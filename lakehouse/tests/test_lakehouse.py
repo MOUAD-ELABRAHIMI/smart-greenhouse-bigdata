@@ -9,7 +9,8 @@ import json
 import pytest
 
 from lakehouse.hudi.table_config import (
-    GOLD_ALERTS_TABLE, GOLD_HOURLY_TABLE, gold_options, hudi_options, silver_options,
+    GOLD_ALERTS_TABLE, GOLD_HOURLY_TABLE, GOLD_JSON_NAMES, GOLD_TABLES,
+    gold_options, hudi_options, silver_options,
 )
 
 
@@ -114,3 +115,32 @@ def test_silver_cleaning_and_quarantine(spark):
         "value_out_of_range:soil_moisture", "unknown_sensor_type",
         "missing:sensor_id", "bad_timestamp", "bad_json",
     ])
+
+
+# ---------------------------------------------------------------- Gold JSON
+def test_gold_json_layout():
+    from lakehouse.hudi.gold_writer import json_key
+
+    keys = sorted(json_key(t) for t in GOLD_TABLES)
+    assert keys == [
+        "gold/alerts/data.json",
+        "gold/greenhouse_hourly/data.json",
+        "gold/predictions/data.json",
+    ]
+    # JSON folders must never be inside a Hudi table folder
+    assert not set(GOLD_JSON_NAMES.values()) & set(GOLD_TABLES)
+
+
+def test_gold_json_is_a_list_of_rows(spark):
+    from lakehouse.hudi.gold_writer import to_json_array
+
+    df = spark.createDataFrame(
+        [("20261217", "GH01", dt.datetime(2026, 12, 16, 10, 0), 24.5),
+         ("20261217", "GH02", dt.datetime(2026, 12, 16, 10, 0), 31.2)],
+        "_hoodie_commit_time string, greenhouse_id string, hour_start timestamp, avg_temperature double")
+    text, n = to_json_array(df)
+    rows = json.loads(text)
+    assert n == 2 and isinstance(rows, list)
+    assert rows[0]["greenhouse_id"] == "GH01"
+    assert "_hoodie_commit_time" not in rows[0]
+    assert json.loads(to_json_array(df.limit(0))[0]) == []

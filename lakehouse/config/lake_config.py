@@ -46,6 +46,21 @@ GOLD_BASE = lake_path("gold")
 DEMO_PATH = lake_path("demo", "mor_demo")
 
 
+def s3_client():
+    """boto3 client for MinIO (used to write single files like data.json)."""
+    import boto3
+    from botocore.client import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=MINIO_ENDPOINT,
+        aws_access_key_id=MINIO_USER,
+        aws_secret_access_key=MINIO_PASSWORD,
+        config=Config(signature_version="s3v4"),
+        region_name="us-east-1",
+    )
+
+
 def spark_packages(with_kafka=False):
     """Maven packages that Spark downloads when it starts."""
     import pyspark

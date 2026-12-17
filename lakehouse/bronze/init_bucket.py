@@ -22,6 +22,9 @@ PREFIXES = [
     "gold/gold_greenhouse_hourly/",
     "gold/gold_alerts/",
     "gold/gold_soil_moisture_predictions/",
+    "gold/greenhouse_hourly/",   # JSON export: data.json
+    "gold/alerts/",              # JSON export: data.json
+    "gold/predictions/",         # JSON export: data.json
     "quarantine/sensor_measurements/",
     "checkpoints/",
 ]

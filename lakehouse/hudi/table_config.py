@@ -33,6 +33,14 @@ GOLD_TABLES = {
     GOLD_PREDICTIONS_TABLE: "greenhouse_id,prediction_ts",
 }
 GOLD_PRECOMBINE = "updated_at"
+
+# JSON export for the dashboard: one file per Gold table in MinIO,
+# at gold/<name>/data.json (outside the Hudi table folders).
+GOLD_JSON_NAMES = {
+    GOLD_HOURLY_TABLE: "greenhouse_hourly",
+    GOLD_ALERTS_TABLE: "alerts",
+    GOLD_PREDICTIONS_TABLE: "predictions",
+}
 GOLD_PARTITIONS = "greenhouse_id"
 
 # Small numbers so Spark stays inside the 6 GB Docker limit.
