@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
-from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 DEFAULT_API_URL = os.getenv("PIPELINE_API_URL", "http://pipeline-api:8000")
@@ -18,17 +17,17 @@ logger = logging.getLogger(__name__)
 
 
 def check_health(base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
-    """Verify that the internal Spark pipeline API is reachable."""
+    """Fetch current execution state from the internal Spark pipeline API."""
     with urlopen(f"{base_url}/health", timeout=10) as resp:
         if resp.status >= 300:
             raise RuntimeError(f"Health check failed with HTTP {resp.status}")
         state = json.load(resp)
-    logger.info("Pipeline API health OK (%s): %s", base_url, state)
+    logger.info("Pipeline API state (%s): %s", base_url, state)
     return state
 
 
 def trigger_spark_job(job_type: str, ti: Any, base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
-    """Trigger the Spark pipeline API and push run metadata to XCom."""
+    """Trigger the Spark pipeline API (POST /run) and push run metadata to XCom."""
     before_state = check_health(base_url)
     prev_last_run = before_state.get("last_run")
 
@@ -107,44 +106,6 @@ def wait_for_completion(
     )
 
 
-def fetch_weather_xcom(ti: Any, city: str = "Tiznit,MA") -> dict[str, Any]:
-    """Fetch external weather context (or local fallback) and push it to XCom."""
-    api_key = os.getenv("OPENWEATHER_API_KEY", "").strip()
-    if api_key:
-        url = (
-            "https://api.openweathermap.org/data/2.5/weather"
-            f"?q={quote(city)}&appid={quote(api_key)}&units=metric"
-        )
-        with urlopen(url, timeout=10) as resp:
-            payload = json.load(resp)
-        weather_summary = {
-            "source": "openweathermap",
-            "city": city,
-            "temp_c": payload.get("main", {}).get("temp"),
-            "humidity_pct": payload.get("main", {}).get("humidity"),
-        }
-    else:
-        weather_summary = {
-            "source": "fallback_local",
-            "city": city,
-            "temp_c": 22.5,
-            "humidity_pct": 55.0,
-        }
-
-    ti.xcom_push(key="weather_summary", value=weather_summary)
-    logger.info("Pushed weather_summary to XCom: %s", weather_summary)
-    return weather_summary
-
-
-def consume_weather_xcom(ti: Any, source_task_id: str = "fetch_weather_context") -> dict[str, Any]:
-    """Pull weather_summary from XCom and log it for downstream traceability."""
-    weather = ti.xcom_pull(task_ids=source_task_id, key="weather_summary")
-    if not weather:
-        raise ValueError(f"Missing weather_summary in XCom from task '{source_task_id}'")
-    logger.info("Pulled weather_summary from XCom (%s): %s", source_task_id, weather)
-    return weather
-
-
 def _count_valid_json_rows(
     folder: Path,
     required_keys: tuple[str, ...] = ("greenhouse_id",),
@@ -166,7 +127,7 @@ def _count_valid_json_rows(
 
 
 def check_gold_quality(gold_dir: str = "/data/gold") -> dict[str, Any]:
-    """Validate Gold-layer outputs under /data/gold (greenhouse_hourly, alerts, predictions)."""
+    """Validate Gold-layer exports under /data/gold for the dashboard."""
     base_path = Path(gold_dir)
     hourly_dir = base_path / "greenhouse_hourly"
     if not hourly_dir.exists():
@@ -185,7 +146,7 @@ def check_gold_quality(gold_dir: str = "/data/gold") -> dict[str, Any]:
         "greenhouse_hourly": {"files": hourly_files, "rows": hourly_rows},
     }
 
-    for optional_folder in ("alerts", "predictions"):
+    for optional_folder in ("alerts", "alerts_batch", "predictions"):
         folder = base_path / optional_folder
         if folder.exists():
             files, rows = _count_valid_json_rows(folder, required_keys=("greenhouse_id",))
