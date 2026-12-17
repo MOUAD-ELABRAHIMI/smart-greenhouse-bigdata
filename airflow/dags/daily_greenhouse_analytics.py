@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from airflow.providers.standard.operators.python import PythonOperator
 from pipeline_client import (
-    check_gold_quality,
+    check_daily_ml_quality,
     trigger_spark_job,
     wait_for_completion,
 )
@@ -39,7 +39,7 @@ def _wait_daily(ti) -> dict:
 
 
 def _check_daily_gold_quality() -> dict:
-    return check_gold_quality(gold_dir=get_settings().dashboard_gold_dir)
+    return check_daily_ml_quality(gold_dir=get_settings().dashboard_gold_dir)
 
 
 with DAG(

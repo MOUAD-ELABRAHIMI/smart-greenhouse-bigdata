@@ -174,3 +174,26 @@ def check_gold_quality(gold_dir: str = "/data/gold") -> dict[str, Any]:
 
     logger.info("Gold quality check passed: %s", summary)
     return summary
+
+
+def check_daily_ml_quality(gold_dir: str = "/data/gold") -> dict[str, Any]:
+    """Validate Gold outputs plus required daily MLlib predictions and model_metrics."""
+    summary = check_gold_quality(gold_dir=gold_dir)
+    base_path = Path(gold_dir)
+
+    predictions = summary.get("predictions", {})
+    if predictions.get("rows", 0) == 0:
+        raise ValueError(f"Daily ML check failed: no predictions rows in {base_path / 'predictions'}")
+
+    metrics_dir = base_path / "model_metrics"
+    if not metrics_dir.exists():
+        raise FileNotFoundError(f"Missing Gold ML metrics folder: {metrics_dir}")
+    metrics_files, metrics_rows = _count_valid_json_rows(
+        metrics_dir, required_keys=("rmse", "mae", "r2")
+    )
+    if metrics_files == 0 or metrics_rows == 0:
+        raise ValueError(f"Daily ML check failed: no valid model_metrics rows in {metrics_dir}")
+
+    summary["model_metrics"] = {"files": metrics_files, "rows": metrics_rows}
+    logger.info("Daily ML Gold quality check passed: %s", summary)
+    return summary
