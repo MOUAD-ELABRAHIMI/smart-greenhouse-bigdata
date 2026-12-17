@@ -1,4 +1,4 @@
-"""Continuous micro-batch Kafka -> MinIO Bronze writer preserving Kafka metadata."""
+"""Bronze layer: continuous Kafka -> MinIO writer (JSONL micro-batches + quarantine)."""
 
 from __future__ import annotations
 
@@ -95,6 +95,62 @@ def flush_micro_batch(
     return written_keys
 
 
+QUARANTINE_PREFIX = "quarantine/bronze_rejected"
+
+
+def build_quarantine_record(
+    raw_value: bytes | str,
+    reason: str,
+    topic: str,
+    partition: int,
+    offset: int,
+    kafka_timestamp_ms: int | None,
+    key: bytes | str | None = None,
+) -> dict[str, Any]:
+    """Wrap a bad Kafka message with the reason, so it is not lost."""
+    raw_text = (
+        raw_value.decode("utf-8", errors="replace")
+        if isinstance(raw_value, (bytes, bytearray))
+        else str(raw_value)
+    )
+    decoded_key = (
+        key.decode("utf-8", errors="replace") if isinstance(key, (bytes, bytearray)) else key
+    )
+    return {
+        "raw_payload": raw_text,
+        "reason": reason[:500],
+        "kafka_metadata": {
+            "topic": topic,
+            "partition": partition,
+            "offset": offset,
+            "key": decoded_key,
+            "kafka_timestamp_ms": kafka_timestamp_ms,
+        },
+        "rejected_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+
+
+def flush_quarantine(
+    s3_client: Any,
+    bucket: str,
+    items: list[dict[str, Any]],
+    prefix: str = QUARANTINE_PREFIX,
+) -> str | None:
+    """Write bad messages as one JSONL file in the quarantine folder."""
+    if not items:
+        return None
+    ingest_date = items[0]["rejected_at"][:10]
+    offsets = [item["kafka_metadata"]["offset"] for item in items]
+    key = (
+        f"{prefix}/ingest_date={ingest_date}/"
+        f"part-{int(time.time() * 1000)}-{min(offsets)}-{max(offsets)}.jsonl"
+    )
+    body = "\n".join(json.dumps(item) for item in items) + "\n"
+    s3_client.put_object(Bucket=bucket, Key=key, Body=body.encode())
+    logger.warning("Sent %d bad messages to quarantine s3://%s/%s", len(items), bucket, key)
+    return key
+
+
 def ensure_bucket(s3_client: Any, bucket: str) -> None:
     """Create the target MinIO bucket if it does not already exist."""
     try:
@@ -141,6 +197,7 @@ def run_bronze_writer(
     signal.signal(signal.SIGTERM, _stop)
 
     buffer: list[BronzeRecord] = []
+    rejected: list[dict[str, Any]] = []
     last_flush = time.monotonic()
     batches_written = 0
 
@@ -161,23 +218,38 @@ def run_bronze_writer(
                         buffer.append(record)
                     except Exception as exc:
                         logger.warning(
-                            "Skipping invalid record at %s[%d]@%d: %s",
+                            "Invalid record at %s[%d]@%d -> quarantine: %s",
                             msg.topic,
                             msg.partition,
                             msg.offset,
                             exc,
                         )
+                        rejected.append(
+                            build_quarantine_record(
+                                raw_value=msg.value,
+                                reason=f"{type(exc).__name__}: {exc}",
+                                topic=msg.topic,
+                                partition=msg.partition,
+                                offset=msg.offset,
+                                kafka_timestamp_ms=msg.timestamp,
+                                key=msg.key,
+                            )
+                        )
 
             elapsed = time.monotonic() - last_flush
-            if buffer and (len(buffer) >= batch_size or elapsed >= flush_interval_seconds):
+            pending = len(buffer) + len(rejected)
+            if pending and (pending >= batch_size or elapsed >= flush_interval_seconds):
                 flush_micro_batch(s3_client, settings.minio_bucket, buffer)
+                flush_quarantine(s3_client, settings.minio_bucket, rejected)
                 consumer.commit()
                 buffer.clear()
+                rejected.clear()
                 last_flush = time.monotonic()
                 batches_written += 1
 
-        if buffer:
+        if buffer or rejected:
             flush_micro_batch(s3_client, settings.minio_bucket, buffer)
+            flush_quarantine(s3_client, settings.minio_bucket, rejected)
             consumer.commit()
             batches_written += 1
     finally:
