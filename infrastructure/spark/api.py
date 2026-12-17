@@ -30,9 +30,9 @@ def _spark_submit_cmd(script_path: str) -> list[str]:
     return [
         "spark-submit",
         "--master",
-        os.getenv("SPARK_MASTER", "local[2]"),
+        os.getenv("SPARK_MASTER", "local[1]"),
         "--driver-memory",
-        os.getenv("SPARK_DRIVER_MEMORY", "1536m"),
+        os.getenv("SPARK_DRIVER_MEMORY", "1g"),
         "--conf",
         "spark.sql.shuffle.partitions=2",
         "--packages",
