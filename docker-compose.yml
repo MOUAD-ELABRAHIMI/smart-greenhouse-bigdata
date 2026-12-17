@@ -373,7 +373,7 @@ services:
     command: python /app/gold_api.py
 
   grafana:
-    image: grafana/grafana-oss:11.4.0
+    image: grafana/grafana-oss:latest
     restart: unless-stopped
     depends_on:
       gold-api:
