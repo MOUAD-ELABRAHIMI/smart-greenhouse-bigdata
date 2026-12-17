@@ -1,6 +1,7 @@
 from datetime import timedelta
 import json
 import os
+from pathlib import Path
 import time
 from urllib.error import URLError
 from urllib.parse import quote
@@ -104,3 +105,29 @@ def consume_weather_xcom(ti, source_task_id: str = "fetch_weather_context") -> d
         raise ValueError(f"Missing weather_summary in XCom from task '{source_task_id}'")
     print(f"Pulled weather from XCom ({source_task_id}): {weather}")
     return weather
+
+
+def check_gold_quality(gold_dir: str = "/data/gold") -> dict:
+    base_path = Path(gold_dir)
+    hourly_dir = base_path / "greenhouse_hourly"
+    if not hourly_dir.exists():
+        raise FileNotFoundError(f"Missing Gold folder: {hourly_dir}")
+
+    json_files = sorted(hourly_dir.glob("*.json"))
+    if not json_files:
+        raise ValueError(f"No .json files found in {hourly_dir}")
+
+    row_count = 0
+    for file_path in json_files:
+        for line_num, raw_line in enumerate(file_path.read_text(encoding="utf-8").splitlines(), start=1):
+            if not raw_line.strip():
+                continue
+            record = json.loads(raw_line)
+            if not isinstance(record, dict) or "greenhouse_id" not in record or "hour" not in record:
+                raise ValueError(f"Invalid record in {file_path}:{line_num}")
+            row_count += 1
+
+    if row_count == 0:
+        raise ValueError(f"Gold folder {hourly_dir} contains zero valid rows")
+
+    return {"gold_dir": str(base_path), "files": len(json_files), "rows": row_count}

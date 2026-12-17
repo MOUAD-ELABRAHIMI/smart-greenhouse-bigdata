@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 from pipeline_client import (
+    check_gold_quality,
     check_health,
     consume_weather_xcom,
     fetch_weather_xcom,
@@ -35,6 +36,10 @@ def _wait_hourly(ti):
     return wait_for_completion(ti=ti)
 
 
+def _check_gold_quality():
+    return check_gold_quality()
+
+
 with DAG(
     dag_id="hourly_greenhouse_pipeline",
     start_date=datetime(2026, 1, 1),
@@ -63,5 +68,9 @@ with DAG(
         task_id="verify_gold_outputs",
         python_callable=_wait_hourly,
     )
+    quality = PythonOperator(
+        task_id="check_gold_data_quality",
+        python_callable=_check_gold_quality,
+    )
 
-    health >> fetch_weather >> log_weather >> trigger >> verify
+    health >> fetch_weather >> log_weather >> trigger >> verify >> quality
