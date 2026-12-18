@@ -39,9 +39,32 @@ def trigger_ingestion(base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
     return result
 
 
-def trigger_spark_job(job_type: str, ti: Any, base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
-    """Trigger the Spark pipeline API (POST /run) and push run metadata to XCom."""
+def trigger_spark_job(
+    job_type: str,
+    ti: Any,
+    base_url: str = DEFAULT_API_URL,
+    wait_if_running_attempts: int = 30,
+    wait_sleep_seconds: int = 10,
+) -> dict[str, Any]:
+    """Wait until pipeline-api is idle, trigger POST /run, and push run metadata to XCom."""
     before_state = check_health(base_url)
+    for attempt in range(1, wait_if_running_attempts + 1):
+        if before_state.get("status") != "running":
+            break
+        logger.info(
+            "Pipeline API busy (attempt %d/%d), waiting %ds before triggering '%s'",
+            attempt,
+            wait_if_running_attempts,
+            wait_sleep_seconds,
+            job_type,
+        )
+        time.sleep(wait_sleep_seconds)
+        before_state = check_health(base_url)
+    else:
+        raise TimeoutError(
+            f"Pipeline API remained busy after {wait_if_running_attempts * wait_sleep_seconds}s"
+        )
+
     prev_last_run = before_state.get("last_run")
 
     payload = json.dumps({"job_type": job_type}).encode("utf-8")
