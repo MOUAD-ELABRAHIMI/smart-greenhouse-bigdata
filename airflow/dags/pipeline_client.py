@@ -26,6 +26,19 @@ def check_health(base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
     return state
 
 
+def trigger_ingestion(base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
+    """Trigger simulated sensor ingestion into Kafka and verify MinIO Bronze."""
+    req = Request(f"{base_url}/ingest", method="POST")
+    with urlopen(req, timeout=30) as resp:
+        if resp.status >= 300:
+            raise RuntimeError(
+                f"POST /ingest failed: {resp.read().decode('utf-8', errors='replace')}"
+            )
+        result = json.load(resp)
+    logger.info("Ingestion triggered via %s/ingest: %s", base_url, result)
+    return result
+
+
 def trigger_spark_job(job_type: str, ti: Any, base_url: str = DEFAULT_API_URL) -> dict[str, Any]:
     """Trigger the Spark pipeline API (POST /run) and push run metadata to XCom."""
     before_state = check_health(base_url)

@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import subprocess
 import threading
+import time
 
+import boto3
+from botocore.client import Config
 from fastapi import Body, FastAPI, HTTPException
+from kafka import KafkaProducer
 from pydantic import BaseModel
 
-from config.settings import configure_logging
+from config.settings import configure_logging, get_settings
+from ingestion.simulator.simulator import generate_events
 from lakehouse.hudi.table_config import HUDI_VERSION
 
 configure_logging()
@@ -66,6 +72,53 @@ def run_job(job_type: str = "hourly") -> None:
 def health() -> dict[str, str | None]:
     """Return current pipeline execution status."""
     return state
+
+
+@app.post("/ingest")
+def ingest() -> dict[str, int]:
+    """Publish a simulated batch of sensor events to Kafka and verify MinIO Bronze."""
+    settings = get_settings()
+    producer = KafkaProducer(
+        bootstrap_servers=settings.kafka_bootstrap_servers,
+        key_serializer=lambda k: k.encode("utf-8"),
+        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+    )
+    sent = 0
+    try:
+        for event in generate_events(greenhouses=3, events=10):
+            producer.send(
+                settings.kafka_topic_sensor_measurements,
+                key=event["greenhouse_id"],
+                value=event,
+            )
+            sent += 1
+        producer.flush(timeout=15)
+    finally:
+        producer.close()
+
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=settings.minio_endpoint,
+        aws_access_key_id=settings.minio_root_user,
+        aws_secret_access_key=settings.minio_root_password,
+        config=Config(signature_version="s3v4"),
+        region_name="us-east-1",
+    )
+    bronze_objects = 0
+    for _ in range(15):
+        resp = s3.list_objects_v2(Bucket=settings.minio_bucket, Prefix="bronze/")
+        bronze_objects = sum(
+            1 for obj in resp.get("Contents", []) if obj["Key"].endswith(".jsonl")
+        )
+        if bronze_objects > 0:
+            break
+        time.sleep(1)
+
+    if bronze_objects == 0:
+        raise HTTPException(status_code=503, detail="No Bronze JSONL objects found in MinIO")
+
+    logger.info("Ingested %d events to Kafka; MinIO bronze_objects=%d", sent, bronze_objects)
+    return {"ingested_events": sent, "bronze_objects": bronze_objects}
 
 
 @app.post("/run")

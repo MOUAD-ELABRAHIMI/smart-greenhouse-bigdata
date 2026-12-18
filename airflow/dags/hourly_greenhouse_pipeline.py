@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from airflow.providers.standard.operators.python import PythonOperator
 from pipeline_client import (
     check_gold_quality,
+    trigger_ingestion,
     trigger_spark_job,
     wait_for_completion,
 )
@@ -24,6 +25,10 @@ DEFAULT_ARGS = {
 
 def _api_url() -> str:
     return get_settings().pipeline_api_url
+
+
+def _ingest_task() -> dict:
+    return trigger_ingestion(base_url=_api_url())
 
 
 def _trigger_hourly(ti) -> dict:
@@ -44,7 +49,7 @@ def _check_gold_quality() -> dict:
 
 with DAG(
     dag_id="hourly_greenhouse_pipeline",
-    description="Hourly orchestration: trigger Spark/Hudi batch job, wait, and verify Gold data",
+    description="Hourly orchestration: trigger ingestion, Spark/Hudi batch job, wait, and verify Gold data",
     start_date=datetime(2026, 1, 1),
     schedule="@hourly",
     catchup=False,
@@ -52,6 +57,10 @@ with DAG(
     default_args=DEFAULT_ARGS,
     tags=["smart-greenhouse", "hourly"],
 ) as dag:
+    ingest = PythonOperator(
+        task_id="trigger_sensor_ingestion",
+        python_callable=_ingest_task,
+    )
     trigger = PythonOperator(
         task_id="trigger_spark_hudi_processing",
         python_callable=_trigger_hourly,
@@ -65,4 +74,4 @@ with DAG(
         python_callable=_check_gold_quality,
     )
 
-    trigger >> verify >> quality
+    ingest >> trigger >> verify >> quality
