@@ -1,5 +1,19 @@
 
 services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h localhost -p 1883 -t healthcheck -n || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   kafka:
     image: apache/kafka:4.1.2
     hostname: kafka
@@ -71,11 +85,13 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow:8080/execution/
+      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-smart-greenhouse-airflow-jwt-secret-change-me}
       AIRFLOW_UID: ${AIRFLOW_UID:-50000}
+      PYTHONPATH: /opt/airflow
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
     command: >
       bash -c "airflow db migrate &&
       (airflow users create
@@ -97,7 +113,7 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
+      - ./config:/opt/airflow/config:ro
     ports:
       - "8080:8080"
     command: api-server
@@ -109,13 +125,14 @@ services:
       airflow-init:
         condition: service_completed_successfully
       pipeline-api:
-        condition: service_started
+        condition: service_healthy
     environment:
       <<: *airflow-env
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
+      - ./config:/opt/airflow/config:ro
+      - ./data:/data:ro
     command: scheduler
 
   airflow-dag-processor:
@@ -129,7 +146,7 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
-      - ./airflow/plugins:/opt/airflow/plugins
+      - ./config:/opt/airflow/config:ro
     command: dag-processor
 
   pipeline-api:
@@ -148,6 +165,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
     volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
       - ./spark:/opt/smart-greenhouse/spark
       - ./lakehouse:/opt/smart-greenhouse/lakehouse
       - ./data:/opt/smart-greenhouse/data
@@ -155,6 +173,12 @@ services:
       - ./infrastructure/spark:/opt/smart-greenhouse/infrastructure/spark
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     command: uvicorn api:app --app-dir /opt/smart-greenhouse/infrastructure/spark --host 0.0.0.0 --port 8000
 
   spark-runner:
@@ -174,11 +198,141 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
     volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
       - ./spark:/opt/smart-greenhouse/spark
       - ./lakehouse:/opt/smart-greenhouse/lakehouse
       - ./data:/opt/smart-greenhouse/data
       - ./ingestion:/opt/smart-greenhouse/ingestion
     command: python -m spark_runner
+
+  spark-streaming:
+    build:
+      context: ./infrastructure/spark
+    profiles:
+      - streaming
+    depends_on:
+      kafka:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_SENSOR_MEASUREMENTS: ${KAFKA_TOPIC_SENSOR_MEASUREMENTS:-mesures_serre}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      ALERT_RULES_PATH: /opt/smart-greenhouse/config/alert_rules.yml
+    volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
+      - ./spark:/opt/smart-greenhouse/spark
+      - ./lakehouse:/opt/smart-greenhouse/lakehouse
+      - ./data:/opt/smart-greenhouse/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib; assert any('bronze_stream' in p.read_text(errors='ignore') for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'))",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    command: >
+      spark-submit
+      --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.7,org.apache.hudi:hudi-spark3.5-bundle_2.12:1.2.1
+      /opt/smart-greenhouse/spark/streaming/bronze_stream.py
+
+  mqtt-gateway:
+    build:
+      context: ./ingestion
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-serres}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_SENSOR_MEASUREMENTS: ${KAFKA_TOPIC_SENSOR_MEASUREMENTS:-mesures_serre}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-mesures_serre_dlq}
+      KAFKA_PARTITIONS: ${KAFKA_PARTITIONS:-3}
+    volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
+      - ./ingestion:/opt/smart-greenhouse/ingestion:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib; assert any('mqtt_to_kafka' in p.read_text(errors='ignore') for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    command: python -m ingestion.gateway.mqtt_to_kafka
+
+  simulator:
+    build:
+      context: ./ingestion
+    restart: unless-stopped
+    profiles:
+      - ingestion
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      mqtt-gateway:
+        condition: service_healthy
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-serres}
+      SIMULATOR_INTERVAL_SECONDS: ${SIMULATOR_INTERVAL_SECONDS:-2.0}
+    volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
+      - ./ingestion:/opt/smart-greenhouse/ingestion:ro
+    command: python -m ingestion.simulator.simulator --continuous
+
+  bronze-writer:
+    build:
+      context: ./ingestion
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_SENSOR_MEASUREMENTS: ${KAFKA_TOPIC_SENSOR_MEASUREMENTS:-mesures_serre}
+      KAFKA_BRONZE_GROUP_ID: ${KAFKA_BRONZE_GROUP_ID:-smart-greenhouse-bronze-v1}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      BRONZE_BATCH_SIZE: ${BRONZE_BATCH_SIZE:-100}
+      BRONZE_FLUSH_INTERVAL_SECONDS: ${BRONZE_FLUSH_INTERVAL_SECONDS:-10.0}
+    volumes:
+      - ./config:/opt/smart-greenhouse/config:ro
+      - ./ingestion:/opt/smart-greenhouse/ingestion:ro
+      - ./lakehouse:/opt/smart-greenhouse/lakehouse:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib; assert any('bronze_writer' in p.read_text(errors='ignore') for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    command: python -m lakehouse.bronze.bronze_writer
 
   dashboard:
     build:
@@ -193,9 +347,54 @@ services:
     ports:
       - "8501:8501"
     volumes:
+      - ./config:/app/config:ro
       - ./data:/data
 
+  gold-api:
+    image: python:3.12-slim
+    restart: unless-stopped
+    environment:
+      GOLD_DIR: /data/gold
+      GOLD_API_PORT: "8001"
+    volumes:
+      - ./data/gold:/data/gold:ro
+      - ./infrastructure/grafana/gold_api.py:/app/gold_api.py:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: python /app/gold_api.py
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    restart: unless-stopped
+    depends_on:
+      gold-api:
+        condition: service_healthy
+    environment:
+      GF_INSTALL_PLUGINS: yesoreyeram-infinity-datasource
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data/gold:/data/gold:ro
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
 volumes:
+  mosquitto-data:
   kafka-data:
   minio-data:
   postgres-data:
+  grafana-data:

@@ -1,0 +1,489 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "/^active_greenhouses$/",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "active_greenhouses", "text": "active_greenhouses", "type": "number" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/summary",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Active Greenhouses",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 1,
+          "unit": "celsius",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "blue", "value": null },
+              { "color": "green", "value": 15 },
+              { "color": "orange", "value": 30 },
+              { "color": "red", "value": 35 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "/^avg_temperature$/",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "avg_temperature", "text": "avg_temperature", "type": "number" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/summary",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Latest Avg Temperature",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 1,
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 20 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "/^avg_soil_moisture$/",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "avg_soil_moisture", "text": "avg_soil_moisture", "type": "number" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/summary",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Latest Avg Soil Moisture",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 },
+              { "color": "red", "value": 5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "/^alert_count$/",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "alert_count", "text": "alert_count", "type": "number" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/summary",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Alerts Count",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 4 },
+      "id": 5,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "greenhouse_id", "text": "greenhouse_id", "type": "string" },
+            { "selector": "temperature", "text": "temperature", "type": "number" },
+            { "selector": "air_humidity", "text": "air_humidity", "type": "number" },
+            { "selector": "soil_moisture", "text": "soil_moisture", "type": "number" },
+            { "selector": "light_intensity", "text": "light_intensity", "type": "number" },
+            { "selector": "hour", "text": "hour", "type": "string" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/latest",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Greenhouse Status (Latest)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 4 },
+      "id": 6,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "greenhouse_id", "text": "greenhouse_id", "type": "string" },
+            { "selector": "predicted_soil_moisture", "text": "predicted_soil_moisture", "type": "number" },
+            { "selector": "irrigation_needed", "text": "irrigation_needed", "type": "string" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/predictions",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Soil Moisture & Irrigation Predictions",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 4
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 12, "x": 12, "y": 8 },
+      "id": 7,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "rmse", "text": "rmse", "type": "number" },
+            { "selector": "mae", "text": "mae", "type": "number" },
+            { "selector": "r2", "text": "r2", "type": "number" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/model_metrics",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "ML Model Metrics",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 11 },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "hour", "text": "time", "type": "timestamp" },
+            { "selector": "temperature", "text": "temperature", "type": "number" },
+            { "selector": "air_humidity", "text": "air_humidity", "type": "number" },
+            { "selector": "soil_moisture", "text": "soil_moisture", "type": "number" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "timeseries",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/hourly?greenhouse_id=${greenhouse_id}",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Sensor History — ${greenhouse_id}",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "smart-greenhouse-gold"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 19 },
+      "id": 9,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "columns": [
+            { "selector": "greenhouse_id", "text": "greenhouse_id", "type": "string" },
+            { "selector": "hour", "text": "hour", "type": "string" },
+            { "selector": "alert_type", "text": "alert_type", "type": "string" },
+            { "selector": "value", "text": "value", "type": "number" },
+            { "selector": "threshold", "text": "threshold", "type": "number" },
+            { "selector": "source", "text": "source", "type": "string" }
+          ],
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "smart-greenhouse-gold"
+          },
+          "format": "table",
+          "refId": "A",
+          "root_selector": "",
+          "source": "url",
+          "type": "json",
+          "url": "http://gold-api:8001/alerts",
+          "url_options": { "method": "GET" }
+        }
+      ],
+      "title": "Alerts (Gold)",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["smart-greenhouse", "gold"],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": "serre_01",
+          "value": "serre_01"
+        },
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "smart-greenhouse-gold"
+        },
+        "definition": "http://gold-api:8001/latest",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Greenhouse",
+        "multi": false,
+        "name": "greenhouse_id",
+        "query": {
+          "infinityQuery": {
+            "columns": [
+              { "selector": "greenhouse_id", "text": "greenhouse_id", "type": "string" }
+            ],
+            "format": "table",
+            "refId": "var",
+            "root_selector": "",
+            "source": "url",
+            "type": "json",
+            "url": "http://gold-api:8001/latest",
+            "url_options": { "method": "GET" }
+          },
+          "query": "",
+          "queryType": "infinity"
+        },
+        "refresh": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now+7d"
+  },
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "Smart Greenhouse Gold Analytics",
+  "uid": "smart-greenhouse-gold-dashboard",
+  "version": 1
+}

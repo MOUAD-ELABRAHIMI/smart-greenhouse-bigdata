@@ -1,0 +1,13 @@
+.git
+.github
+.agents
+.ruff_cache
+.pytest_cache
+__pycache__
+*.pyc
+.env
+data
+airflow/logs
+logs
+docs
+tests
