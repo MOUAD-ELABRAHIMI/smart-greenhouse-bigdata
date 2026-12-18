@@ -43,7 +43,7 @@ def trigger_spark_job(
     job_type: str,
     ti: Any,
     base_url: str = DEFAULT_API_URL,
-    wait_if_running_attempts: int = 30,
+    wait_if_running_attempts: int = 90,
     wait_sleep_seconds: int = 10,
 ) -> dict[str, Any]:
     """Wait until pipeline-api is idle, trigger POST /run, and push run metadata to XCom."""
@@ -91,7 +91,7 @@ def trigger_spark_job(
 def wait_for_completion(
     ti: Any,
     trigger_task_id: str,
-    max_attempts: int = 60,
+    max_attempts: int = 90,
     sleep_seconds: int = 10,
     base_url: str = DEFAULT_API_URL,
 ) -> dict[str, Any]:

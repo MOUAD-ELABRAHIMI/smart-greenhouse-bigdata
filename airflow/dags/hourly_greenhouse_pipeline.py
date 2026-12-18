@@ -19,7 +19,7 @@ DEFAULT_ARGS = {
     "owner": "smart-greenhouse",
     "retries": 2,
     "retry_delay": timedelta(seconds=30),
-    "execution_timeout": timedelta(minutes=15),
+    "execution_timeout": timedelta(minutes=25),
 }
 
 
